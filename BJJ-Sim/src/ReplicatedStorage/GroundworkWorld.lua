@@ -1,0 +1,346 @@
+local World = {}
+local C = {
+ grass = Color3.fromRGB(143, 203, 119), darkGrass = Color3.fromRGB(91, 165, 100),
+ cream = Color3.fromRGB(255, 242, 206), ink = Color3.fromRGB(53, 65, 89),
+ teal = Color3.fromRGB(66, 182, 175), coral = Color3.fromRGB(238, 128, 112),
+ gold = Color3.fromRGB(255, 206, 103), blue = Color3.fromRGB(120, 179, 218),
+}
+World.Colors = C
+World.Arena = Vector3.new(0, 0, 180)
+
+local function block(parent, name, size, cf, color, collide)
+ local p = Instance.new('Part')
+ p.Name, p.Size, p.CFrame, p.Color = name, size, cf, color
+ p.Anchored, p.CanCollide = true, collide == true
+ p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+ p.Material = Enum.Material.SmoothPlastic
+ p.Parent = parent
+ return p
+end
+
+local function sign(parent, text, position, size, color)
+ local p = block(parent, 'Sign', size or Vector3.new(13, 2.4, 0.3), CFrame.new(position), color or C.cream, false)
+ local gui = Instance.new('SurfaceGui')
+ gui.Face, gui.PixelsPerStud = Enum.NormalId.Back, 40
+ gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+ gui.Parent = p
+ local label = Instance.new('TextLabel')
+ label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+ label.Text, label.TextColor3 = text, C.ink
+ label.Font, label.TextScaled = Enum.Font.Cartoon, true
+ label.Parent = gui
+ return p
+end
+
+local function prompt(parent, action, object)
+ local p = Instance.new('ProximityPrompt')
+ p.ActionText, p.ObjectText = action, object
+ p.RequiresLineOfSight, p.MaxActivationDistance = false, 13
+ p.KeyboardKeyCode, p.GamepadKeyCode = Enum.KeyCode.E, Enum.KeyCode.ButtonX
+ p.Parent = parent
+ return p
+end
+
+local function building(parent, name, x, z, color, roof, caption)
+ local m = Instance.new('Model')
+ m.Name, m.Parent = name, parent
+ block(m, 'Walls', Vector3.new(20, 9, 15), CFrame.new(x, 5, z), color, true)
+ block(m, 'Roof', Vector3.new(23, 3, 18), CFrame.new(x, 11, z), roof, true)
+ block(m, 'RoofCap', Vector3.new(19, 1, 15), CFrame.new(x, 13, z), roof, true)
+ block(m, 'Door', Vector3.new(3.4, 5.2, 0.3), CFrame.new(x, 3.2, z + 7.7), C.teal, false)
+ for _, dx in ipairs({-6, 6}) do
+  block(m, 'WindowFrame', Vector3.new(4.2, 3.8, 0.4), CFrame.new(x + dx, 5.5, z + 7.7), C.cream, false)
+  block(m, 'Window', Vector3.new(3.4, 3, 0.5), CFrame.new(x + dx, 5.5, z + 7.9), C.blue, false)
+  block(m, 'WindowCross', Vector3.new(0.2, 3, 0.6), CFrame.new(x + dx, 5.5, z + 8), C.cream, false)
+ end
+ sign(m, caption, Vector3.new(x, 8.6, z + 8), Vector3.new(17, 2, 0.4))
+ return m, m.Door
+end
+
+function World.Build()
+ local existing = workspace:FindFirstChild('GroundworkWorld')
+ if existing then return existing end
+ local root = Instance.new('Folder')
+ root.Name = 'GroundworkWorld'
+ block(root, 'Meadow', Vector3.new(122, 1, 108), CFrame.new(0, 0, 0), C.grass, true)
+ block(root, 'MainPath', Vector3.new(16, 0.12, 100), CFrame.new(0, 0.57, 0), C.cream, true)
+ block(root, 'CrossPath', Vector3.new(104, 0.12, 12), CFrame.new(0, 0.58, 10), C.cream, true)
+ block(root, 'AcademyPath', Vector3.new(88, 0.12, 10), CFrame.new(0, 0.59, -14), C.cream, true)
+ local _, academyDoor = building(root, 'Academy', 0, -33, C.cream, C.coral, 'GROUNDWORK ACADEMY')
+ prompt(academyDoor, 'Train with Mateo', 'Academy')
+ local _, homeDoor = building(root, 'Home', -35, 29, Color3.fromRGB(255, 219, 171), C.teal, 'YOUR HOME')
+ prompt(homeDoor, 'Read', 'Home - fighter creation coming later')
+ local _, shopDoor = building(root, 'GearShop', 35, 29, Color3.fromRGB(251, 221, 193), C.gold, 'PATCH & THREAD')
+ prompt(shopDoor, 'Read', 'Cosmetic gear shop - coming later')
+ local _, venueDoor = building(root, 'LocalOpen', -36, -32, Color3.fromRGB(215, 226, 249), Color3.fromRGB(151, 145, 208), 'WILLOW LOCAL OPEN')
+ prompt(venueDoor, 'Read', 'Local competition - coming later')
+ block(root, 'BusShelter', Vector3.new(15, 1, 8), CFrame.new(37, 7, -28), C.teal, true)
+ for _, x in ipairs({31, 43}) do
+  block(root, 'BusPost', Vector3.new(0.6, 7, 0.6), CFrame.new(x, 3.7, -28), C.cream, true)
+ end
+ block(root, 'Bench', Vector3.new(12, 0.7, 2.6), CFrame.new(37, 2, -28), C.coral, true)
+ local stop = sign(root, 'NEXT STOP: REGIONALS', Vector3.new(37, 5.5, -23), Vector3.new(17, 2.8, 0.3), C.gold)
+ prompt(stop, 'Read', 'Travel - qualify through future competitions')
+ sign(root, 'WILLOW TOWN', Vector3.new(-16, 3.5, 4), Vector3.new(13, 3, 0.5), C.gold)
+ for i, pos in ipairs({{-53,-43},{-52,-13},{-53,16},{-52,46},{52,-44},{53,-5},{53,16},{53,47},{-19,45},{19,45},{-19,-48},{19,-48}}) do
+  local x, z = pos[1], pos[2]
+  block(root, 'TreeTrunk' .. i, Vector3.new(1.7, 5, 1.7), CFrame.new(x, 3, z), Color3.fromRGB(151, 109, 77), true)
+  local crown = block(root, 'TreeCrown' .. i, Vector3.new(9, 9, 9), CFrame.new(x, 8, z), i % 2 == 0 and C.darkGrass or Color3.fromRGB(116, 187, 116), true)
+  crown.Shape = Enum.PartType.Ball
+ end
+ for i = 1, 24 do
+  local x = (i % 2 == 0 and -1 or 1) * (12 + (i * 7) % 33)
+  local z = -5 + (i * 13) % 23
+  block(root, 'Flower' .. i, Vector3.new(0.7, 0.5, 0.7), CFrame.new(x, 0.9, z), i % 3 == 0 and C.coral or C.gold, false)
+ end
+ for _, x in ipairs({-60, 60}) do block(root, 'TownEdge', Vector3.new(1, 8, 108), CFrame.new(x, 4, 0), C.darkGrass, true).Transparency = 1 end
+ for _, z in ipairs({-53, 53}) do block(root, 'TownEdge', Vector3.new(120, 8, 1), CFrame.new(0, 4, z), C.darkGrass, true).Transparency = 1 end
+ local origin = World.Arena
+ block(root, 'AcademyFloor', Vector3.new(48, 1, 34), CFrame.new(origin), Color3.fromRGB(248, 216, 166), true)
+ for x = -2, 2 do
+  for z = -1, 1 do
+   block(root, 'MatTile', Vector3.new(5.95, 0.35, 5.95), CFrame.new(origin + Vector3.new(x * 6, 0.7, z * 6)), (x + z) % 2 == 0 and C.teal or Color3.fromRGB(95, 200, 187), true)
+  end
+ end
+ for _, z in ipairs({-9.2, 9.2}) do block(root, 'MatBorder', Vector3.new(30.5, 0.4, 0.55), CFrame.new(origin + Vector3.new(0, 0.72, z)), C.coral, false) end
+ for _, x in ipairs({-15.2, 15.2}) do block(root, 'MatBorder', Vector3.new(0.55, 0.4, 19), CFrame.new(origin + Vector3.new(x, 0.72, 0)), C.coral, false) end
+ block(root, 'AcademyWall', Vector3.new(48, 13, 1), CFrame.new(origin + Vector3.new(0, 6, -17)), C.cream, true)
+ block(root, 'WallStripe', Vector3.new(48, 2, 0.2), CFrame.new(origin + Vector3.new(0, 3, -16.4)), C.coral, false)
+ sign(root, 'GROUNDWORK / EVERY CHAMPION STARTS HERE', origin + Vector3.new(0, 9.5, -16.2), Vector3.new(27, 3, 0.3), C.gold)
+ for _, x in ipairs({-17, 17}) do
+  block(root, 'AcademyWindow', Vector3.new(5, 5, 0.3), CFrame.new(origin + Vector3.new(x, 8, -16.3)), C.blue, false)
+ end
+ root.Parent = workspace
+ local spawn = workspace:FindFirstChildOfClass('SpawnLocation')
+ if spawn then
+  spawn.CFrame = CFrame.new(0, 1.1, 12)
+  spawn.Transparency, spawn.CanCollide = 1, false
+  spawn.Neutral = true
+ end
+ return root
+end
+
+function World.Fighter(parent, name, color)
+ local model = Instance.new('Model')
+ model.Name = name
+ local skin = Color3.fromRGB(229, 177, 139)
+ local shapes = {
+  Torso={Vector3.new(1.65, 1.7, 0.85), color},
+  Head={Vector3.new(1.6, 1.55, 1.4), skin},
+  Hair={Vector3.new(1.65, 0.55, 1.43), Color3.fromRGB(70, 58, 65)},
+  Shorts={Vector3.new(1.7, 0.65, 0.95), C.ink},
+  LeftArm={Vector3.new(0.5, 1.3, 0.5), color}, RightArm={Vector3.new(0.5, 1.3, 0.5), color},
+  LeftHand={Vector3.new(0.52, 0.5, 0.52), skin}, RightHand={Vector3.new(0.52, 0.5, 0.52), skin},
+  LeftLeg={Vector3.new(0.65, 1.3, 0.7), skin}, RightLeg={Vector3.new(0.65, 1.3, 0.7), skin},
+  LeftEye={Vector3.new(0.15, 0.23, 0.08), C.ink}, RightEye={Vector3.new(0.15, 0.23, 0.08), C.ink},
+  Mouth={Vector3.new(0.3, 0.08, 0.08), C.ink}, Patch={Vector3.new(0.55, 0.3, 0.08), C.cream},
+ }
+ for key, definition in pairs(shapes) do
+  local p = block(model, key, definition[1], CFrame.new(), definition[2], false)
+  if key == 'Head' then p.Shape = Enum.PartType.Ball end
+ end
+ model.Parent = parent
+ return model
+end
+
+
+-- Pose angles are degrees. Pitch: + swings limbs forward / leans torso back. Roll: + splays limbs outward.
+local KEYS = {'ty','tz','tp','tr','hp','alp','arp','alr','arr','llp','lrp','llr','lrr'}
+World.Poses = {
+ Standing={ty=2.35,tz=0,tp=-8,tr=0,hp=5,alp=55,arp=65,alr=10,arr=10,llp=14,lrp=-12,llr=8,lrr=8},
+ Stance={ty=2.2,tz=0,tp=-18,tr=0,hp=12,alp=62,arp=58,alr=12,arr=12,llp=18,lrp=-18,llr=14,lrr=14},
+ Seated={ty=1.25,tz=0.25,tp=28,tr=0,hp=-15,alp=55,arp=40,alr=12,arr=12,llp=70,lrp=95,llr=12,lrr=12},
+ Guard={ty=0.62,tz=0.95,tp=78,tr=0,hp=-45,alp=95,arp=110,alr=15,arr=15,llp=55,lrp=22,llr=10,lrr=-5},
+ Flat={ty=0.55,tz=0.95,tp=86,tr=0,hp=-40,alp=85,arp=100,alr=18,arr=18,llp=6,lrp=14,llr=10,lrr=10},
+ Kneeling={ty=1.55,tz=0,tp=-30,tr=0,hp=20,alp=90,arp=85,alr=8,arr=8,llp=-45,lrp=-50,llr=10,lrr=10},
+ Pin={ty=1.25,tz=0,tp=-62,tr=0,hp=45,alp=95,arp=85,alr=20,arr=20,llp=-12,lrp=-12,llr=14,lrr=14},
+ Mount={ty=2.0,tz=0,tp=-8,tr=0,hp=10,alp=55,arp=60,alr=8,arr=8,llp=-60,lrp=-60,llr=35,lrr=35},
+}
+
+local function envelope(u) return math.sin(math.pi * math.clamp(u, 0, 1)) end
+local function shake(u, speed) return math.sin(u * math.pi * speed) end
+
+-- Each beat returns pose offsets (degrees / studs) and a root offset in the fighter's local space (-Z is forward).
+World.Beats = {
+ engage=function(u) local e=envelope(u) return {alp=35*e+15*shake(u,10)*e, arp=35*e-15*shake(u,10)*e, tp=-10*e}, Vector3.new(0,0,-0.9*e) end,
+ takedown=function(u) local e=envelope(u) return {ty=-0.8*e, tp=-35*e, alp=30*e, arp=30*e, llp=25*e}, Vector3.new(0,0,-1.9*e) end,
+ sit=function(u) local e=envelope(u) return {alp=25*e, arp=25*e}, Vector3.new() end,
+ rest=function(u) local e=envelope(u) return {tp=10*e, alp=-40*e, arp=-40*e, ty=0.05*shake(u,6)}, Vector3.new(0,0,0.5*e) end,
+ retain=function(u) local e=envelope(u) return {llp=30*shake(u,4)*e, lrp=-30*shake(u,4)*e}, Vector3.new(0,0,0.2*e) end,
+ sweep=function(u) local e=envelope(u) return {tr=30*e, llp=50*e, lrp=40*e, ty=0.3*e}, Vector3.new(0.6*e,0,0) end,
+ stand=function(u) local e=envelope(u) return {ty=0.6*e, tp=-20*e, alp=-40*e}, Vector3.new() end,
+ recover=function(u) local e=envelope(u) return {tr=-20*e, llp=40*e, arp=30*e}, Vector3.new(0,0,0.7*e) end,
+ frame=function(u) local e=envelope(u) return {alp=40*e, arp=40*e, tr=-12*e}, Vector3.new(0,0,0.35*e) end,
+ escape=function(u) local e=envelope(u) return {tr=-30*e, alp=35*e, arp=35*e, llp=30*e}, Vector3.new(-0.4*e,0,0.8*e) end,
+ pass=function(u) local e=envelope(u) return {tp=-15*e, ty=-0.2*e, alp=20*e, arp=20*e}, Vector3.new(1.4*e,0,-0.5*e) end,
+ control=function(u) local e=envelope(u) return {ty=-0.2*e, tp=-14*e, alp=12*e, arp=12*e}, Vector3.new(0,0,-0.35*e) end,
+ advance=function(u) local e=envelope(u) return {ty=0.4*e, tp=10*e, llr=25*e}, Vector3.new(0,0,-0.8*e) end,
+ attack=function(u) local e=envelope(u) return {tp=-18*e, alp=45*e+10*shake(u,14)*e, arp=45*e-10*shake(u,14)*e}, Vector3.new(0,0,-0.4*e) end,
+ defend=function(u) local e=envelope(u) return {alp=60*e, arp=60*e, hp=-25*e, alr=-15*e, arr=-15*e}, Vector3.new() end,
+ pull=function(u) local e=envelope(u) return {alp=40*e, arp=40*e, llp=30*e}, Vector3.new(0,0,-0.4*e) end,
+ posture=function(u) local e=envelope(u) return {tp=18*e, ty=0.25*e, hp=-10*e}, Vector3.new(0,0,0.2*e) end,
+ standopen=function(u) local e=envelope(u) return {ty=0.9*e, tp=12*e, llp=-40*e, lrp=-40*e}, Vector3.new(0,0,0.3*e) end,
+ breakdown=function(u) local e=envelope(u) return {alp=50*e, arp=50*e, llp=-25*e, lrp=-25*e}, Vector3.new(0,0,-0.3*e) end,
+ hipbump=function(u) local e=envelope(u) return {tp=-40*e, ty=0.5*e, tr=25*e, arp=70*e}, Vector3.new(0,0,-0.6*e) end,
+ underhook=function(u) local e=envelope(u) return {arp=70*e+15*shake(u,8)*e, arr=-25*e, tr=12*e}, Vector3.new(0,0,-0.4*e) end,
+ kneecut=function(u) local e=envelope(u) return {tp=-22*e, ty=-0.3*e, llp=50*e, llr=-30*e, tr=-15*e}, Vector3.new(1.6*e,0,-0.7*e) end,
+ granby=function(u) local e=envelope(u) return {tr=-80*e, llp=70*e, lrp=60*e, ty=0.2*e}, Vector3.new(-0.6*e,0,0.4*e) end,
+ tap=function(u) local e=envelope(u) return {arp=-35*e + 30*math.abs(shake(u,8))*e}, Vector3.new() end,
+ cheer=function(u) local e=envelope(u) return {alp=140*e, arp=140*e, ty=0.35*math.abs(shake(u,4))*e}, Vector3.new() end,
+}
+
+local function copy(pose)
+ local out = {}
+ for _, k in ipairs(KEYS) do out[k] = pose[k] or 0 end
+ return out
+end
+
+function World.Rig(model, seed)
+ local rig = {model=model, cur=copy(World.Poses.Standing), target=copy(World.Poses.Standing), pose='Standing',
+  root=CFrame.new(), rootTarget=CFrame.new(), seed=seed or 0, beats={}, parts={}, cframes={}}
+ for _, child in ipairs(model:GetChildren()) do
+  if child:IsA('BasePart') then table.insert(rig.parts, child) end
+ end
+ return rig
+end
+
+function World.SetPose(rig, pose, rootCF, instant)
+ rig.pose = pose
+ rig.target = copy(World.Poses[pose])
+ rig.rootTarget = rootCF
+ if instant then
+  rig.cur, rig.root = copy(rig.target), rootCF
+  table.clear(rig.beats)
+ end
+ rig.model:SetAttribute('Pose', pose)
+end
+
+function World.PlayBeat(rig, name, duration, now)
+ if World.Beats[name] then table.insert(rig.beats, {fn=World.Beats[name], start=now, duration=duration or 0.6}) end
+end
+
+local rad = math.rad
+local function solve(rig, p, rootCF, out)
+ local torso = rootCF * CFrame.new(0, p.ty, p.tz) * CFrame.Angles(rad(p.tp), 0, rad(p.tr))
+ local head = torso * CFrame.new(0, 1.5, 0) * CFrame.Angles(rad(p.hp), 0, 0)
+ out.Torso, out.Head, out.Shorts = torso, head, torso * CFrame.new(0, -1, 0)
+ out.Hair = head * CFrame.new(0, 0.62, 0.03)
+ out.LeftEye, out.RightEye = head * CFrame.new(-0.3, 0.07, -0.65), head * CFrame.new(0.3, 0.07, -0.65)
+ out.Mouth, out.Patch = head * CFrame.new(0, -0.28, -0.69), torso * CFrame.new(0.35, 0.25, -0.45)
+ for _, side in ipairs({{'Left', -1, 'alp', 'alr', 'llp', 'llr'}, {'Right', 1, 'arp', 'arr', 'lrp', 'lrr'}}) do
+  local name, x = side[1], side[2]
+  local shoulder = torso * CFrame.new(x * 1.08, 0.6, 0) * CFrame.Angles(rad(p[side[3]]), 0, x * rad(p[side[4]]))
+  out[name .. 'Arm'], out[name .. 'Hand'] = shoulder * CFrame.new(0, -0.6, 0), shoulder * CFrame.new(0, -1.35, 0)
+  local hip = torso * CFrame.new(x * 0.45, -1.1, 0) * CFrame.Angles(rad(p[side[5]]), 0, x * rad(p[side[6]]))
+  out[name .. 'Leg'] = hip * CFrame.new(0, -0.65, 0)
+ end
+end
+
+local UPRIGHT = {Standing=true, Stance=true}
+local ON_BACK = {Guard=true, Flat=true, Seated=true}
+local pose, solved = {}, {}
+-- Advances every rig one frame: eases toward targets, then layers idle motion, walking, and beats.
+function World.Step(rigs, dt, now)
+ local alpha = 1 - math.exp(-dt * 7)
+ local parts, cframes = {}, {}
+ for _, rig in ipairs(rigs) do
+  for _, k in ipairs(KEYS) do
+   rig.cur[k] += (rig.target[k] - rig.cur[k]) * alpha
+   pose[k] = rig.cur[k]
+  end
+  local travel = (rig.rootTarget.Position - rig.root.Position).Magnitude
+  rig.root = rig.root:Lerp(rig.rootTarget, alpha)
+  local t, offset = now + rig.seed, Vector3.new()
+  pose.ty += math.sin(t * 2.4) * 0.035
+  if UPRIGHT[rig.pose] then
+   pose.ty += math.abs(math.sin(t * 3.1)) * 0.06
+   pose.alp += math.sin(t * 3) * 9
+   pose.arp -= math.sin(t * 3) * 9
+   offset += Vector3.new(math.sin(t * 1.3) * 0.15, 0, 0)
+  elseif ON_BACK[rig.pose] then
+   pose.llp += math.sin(t * 2) * 6
+   pose.lrp -= math.sin(t * 2) * 6
+  end
+  local walk = math.min(1, travel * 1.5)
+  if walk > 0.05 and UPRIGHT[rig.pose] then
+   pose.llp += math.sin(now * 11) * 32 * walk
+   pose.lrp -= math.sin(now * 11) * 32 * walk
+   pose.ty += math.abs(math.sin(now * 11)) * 0.12 * walk
+  end
+  for i = #rig.beats, 1, -1 do
+   local beat = rig.beats[i]
+   local u = (now - beat.start) / beat.duration
+   if u >= 1 then table.remove(rig.beats, i)
+   elseif u >= 0 then
+    local delta, move = beat.fn(u)
+    for k, v in pairs(delta) do pose[k] += v end
+    offset += move
+   end
+  end
+  solve(rig, pose, rig.root * CFrame.new(offset), solved)
+  for _, part in ipairs(rig.parts) do
+   if solved[part.Name] then
+    table.insert(parts, part)
+    table.insert(cframes, solved[part.Name])
+   end
+  end
+ end
+ workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Returns {pose, root CFrame} for the player (1) and rival (2) for a match state.
+function World.Layout(state)
+ local floor = World.Arena + Vector3.new(0, 0.9, 0)
+ local function facing(from, to) return CFrame.lookAt(from, Vector3.new(to.X, from.Y, to.Z)) end
+ if state.position == 'Standing' then
+  return {
+   {'Standing', facing(floor + Vector3.new(-2.4, 0, 0), floor)},
+   {'Standing', facing(floor + Vector3.new(2.4, 0, 0), floor)},
+  }
+ end
+ local bottomActor = 3 - state.top
+ local dir = bottomActor == 1 and -1 or 1
+ local layout = {}
+ local bottomPose, topPose, bottomRoot, topRoot
+ if state.position == 'Back Control' then
+  local s = state.top == 1 and 1 or -1
+  local ahead = floor + Vector3.new(s * 6, 0, 0)
+  layout[state.top] = {'Seated', facing(floor + Vector3.new(-s * 0.7, 0, 0), ahead)}
+  layout[bottomActor] = {'Seated', facing(floor + Vector3.new(s * 0.4, -0.05, 0), ahead)}
+  return layout
+ elseif state.position == 'Closed Guard' then
+  bottomPose, topPose = 'Guard', 'Kneeling'
+  bottomRoot = facing(floor + Vector3.new(dir * 1.0, 0, 0), floor)
+  topRoot = facing(floor + Vector3.new(-dir * 1.0, 0, 0), floor)
+ elseif state.position == 'Open Guard' then
+  bottomPose, topPose = 'Seated', 'Stance'
+  bottomRoot = facing(floor + Vector3.new(dir * 1.9, 0, 0), floor)
+  topRoot = facing(floor + Vector3.new(-dir * 1.9, 0, 0), floor)
+ elseif state.position == 'Half Guard' then
+  bottomPose, topPose = 'Guard', 'Kneeling'
+  bottomRoot = facing(floor + Vector3.new(dir * 1.3, 0, 0), floor)
+  topRoot = facing(floor + Vector3.new(-dir * 1.3, 0, 0), floor)
+ else
+  bottomPose = 'Flat'
+  bottomRoot = facing(floor + Vector3.new(-dir * 0.6, 0, 0), floor + Vector3.new(-dir * 3, 0, 0))
+  local chest = bottomRoot * CFrame.new(0, 0, 1.2)
+  if state.position == 'Side Control' then
+   topPose = 'Pin'
+   local spot = chest.Position + Vector3.new(0, 0, -2)
+   topRoot = facing(spot, spot + Vector3.new(0, 0, 1))
+  else
+   topPose = 'Mount'
+   local hips = bottomRoot * CFrame.new(0, 0, 0.6)
+   topRoot = facing(hips.Position, hips.Position + bottomRoot.LookVector * -1)
+  end
+ end
+ layout[bottomActor] = {bottomPose, bottomRoot}
+ layout[state.top] = {topPose, topRoot}
+ return layout
+end
+
+function World.ShowPosition(rigs, state, instant)
+ for actor, entry in ipairs(World.Layout(state)) do World.SetPose(rigs[actor], entry[1], entry[2], instant) end
+end
+
+return World

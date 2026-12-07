@@ -1,0 +1,94 @@
+# Groundwork prototype
+
+An original, colorful no-gi grappling RPG prototype for Roblox.
+
+## Play
+
+Start a Studio playtest. Create a fighter in two steps (number keys or D-pad
+to pick, Enter / A to continue, Backspace / B to go back).
+
+Step 1, background:
+
+- **Wrestler**: strong takedowns, underhooks, and top pressure.
+- **MMA fighter**: scrambles, escapes, Granby rolls, and back takes.
+- **No experience**: faster recovery and one extra skill point.
+
+Step 2, type (what your game is):
+
+- **Guard player**: +10% success on contested moves while on the bottom, -4% on top.
+- **Passer**: +10% success on contested moves while on top, -4% on the bottom.
+
+Mateo is a guard player and likes to pull or sit to guard. During a match the
+position banner shows **▲ YOUR GAME** or **▼ OUT OF YOUR GAME**.
+
+Then explore Willow Town with WASD or the left stick. Approach the academy
+door and press E / controller X, or use the training button / T shortcut.
+Press N / controller Y (or the Notebook button) in town to review the
+lessons you have discovered.
+
+Matches begin standing, face-to-face. Each fighter secretly commits a move
+before the exchange resolves. The core counters:
+
+- A takedown lands in closed guard. Pulling closed guard or sitting to open
+  guard gives no points.
+- In closed guard the top player must stand to open the guard. Posture beats
+  posture breaks, but a hip bump sweeps a tall, kneeling opponent.
+- From open guard, win the underhook before the knee cut. Without it, the
+  bottom player can take the back. The Granby roll counters a knee cut that
+  has no underhook.
+- Mistakes create a one-exchange opening (★ orange button) with a bonus.
+- A coach line explains each new concept and records it in the notebook.
+
+Controls:
+
+- Click a move or press its number (1-6).
+- On a controller, choose with the D-pad and confirm with A.
+- B or the Town button returns to exploration.
+- Matches finish by submission or points after 16 exchanges.
+
+This is a simplified prototype ruleset, not an official competition ruleset.
+Fighters use a procedural jointed rig (`World.Rig`, `World.Step`): poses blend
+smoothly, idle stance and breathing loop, and each exchange plays both chosen
+moves as short animation beats before the new position and next choices
+appear. These are stylized placeholders, not finished grappling animations.
+
+Studio throttles playtests when its window is not focused (measured about
+10 FPS); click into the viewport before judging smoothness.
+
+## Current scope
+
+Fighter creation (background and type) and the academy training match are
+playable. Home, the gear shop, local competition venue, and bus stop are
+explorable landmarks with informational prompts. The fighter profile and
+notebook last only for the current server session. Skill-point spending,
+belt-based technique unlocks, purchases, tournaments, travel, belt
+promotions, and persistent career saves are not implemented.
+
+## Source and Studio
+
+`src/` contains an exact source export from the Studio prototype, organized by
+Roblox service. `.server.lua` files are Scripts, `.client.lua` files are
+LocalScripts, and other `.lua` files are ModuleScripts.
+
+These files are a local backup, not an automatic Studio synchronization setup.
+The server calls `GroundworkWorld.Build()` to construct the environment if it
+does not exist. The client creates its own training fighters so match poses
+remain independent between players.
+
+Save the Studio place separately through **File > Save to Roblox**. The first
+save requires the Studio dialog; MCP can save subsequent versions. Saving does
+not publish the experience.
+
+## Validation
+
+In Studio's server Command Bar, or through MCP Luau execution, run:
+
+```lua
+return require(game.ServerScriptService.GroundworkCombatTests)()
+```
+
+The checks cover standing openings, guard pulls and double-sit resets,
+closed guard (stand-up, posture, hip bump), the underhook and knee cut, the
+Granby and back take counters, back control, openings, background and type bonuses,
+illegal/unaffordable moves, submission defense, and 150 seeded simulated
+matches that must reach every position.

@@ -1,0 +1,541 @@
+local Players=game:GetService('Players')
+local ReplicatedStorage=game:GetService('ReplicatedStorage')
+local RunService=game:GetService('RunService')
+local Input=game:GetService('UserInputService')
+local ContextActionService=game:GetService('ContextActionService')
+local Prompts=game:GetService('ProximityPromptService')
+local TweenService=game:GetService('TweenService')
+local player=Players.LocalPlayer
+local remote=ReplicatedStorage:WaitForChild('GrapplingMatchEvent')
+local World=require(ReplicatedStorage:WaitForChild('GroundworkWorld'))
+local Combat=require(ReplicatedStorage:WaitForChild('GroundworkCombat'))
+game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
+local C=World.Colors
+local state,matchId
+local mode='Town'
+local pending=false
+local busy=false
+local sequence=0
+local shakeUntil,shakeAmount=0,0
+local cameraCF
+local requestId=0
+local selected=1
+local options,buttons,strokes={},{},{}
+local profile,notebook=nil,{}
+local creating=false
+local createChoice=1
+local OPENING_COLOR=Color3.fromRGB(255,166,77)
+local gui=Instance.new('ScreenGui')
+gui.Name='GrapplingMatchUI'
+gui.ResetOnSpawn=false
+gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+gui.Parent=player:WaitForChild('PlayerGui')
+
+local function rounded(object,radius,stroke)
+ local corner=Instance.new('UICorner')
+ corner.CornerRadius=UDim.new(0,radius)
+ corner.Parent=object
+ if stroke then
+  local line=Instance.new('UIStroke')
+  line.Color,line.Thickness=C.ink,stroke
+  line.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+  line.Parent=object
+  return line
+ end
+end
+local function frame(parent,name,position,size,color)
+ local f=Instance.new('Frame')
+ f.Name,f.Position,f.Size,f.BackgroundColor3=name,position,size,color
+ f.BorderSizePixel=0
+ f.Parent=parent
+ return f
+end
+local function text(parent,name,position,size,value,color,font)
+ local t=Instance.new('TextLabel')
+ t.Name,t.Position,t.Size=name,position,size
+ t.BackgroundTransparency=1
+ t.Text,t.TextColor3=value,color or C.ink
+ t.Font=font or Enum.Font.GothamMedium
+ t.TextSize=14
+ t.TextWrapped=true
+ t.Parent=parent
+ return t
+end
+local function button(parent,name,position,size,value,color)
+ local b=Instance.new('TextButton')
+ b.Name,b.Position,b.Size=name,position,size
+ b.BackgroundColor3,b.BorderSizePixel=color or C.gold,0
+ b.Text,b.TextColor3,b.TextSize=value,C.ink,14
+ b.Font,b.TextWrapped=Enum.Font.GothamBold,true
+ b.Selectable=false
+ b.Parent=parent
+ rounded(b,9,2)
+ return b
+end
+local function panel(name,y,height)
+ local f=frame(gui,name,UDim2.new(0.5,0,y, y==1 and -12 or 12),UDim2.new(0.94,0,0,height),C.cream)
+ f.AnchorPoint=Vector2.new(0.5,y)
+ rounded(f,14,3)
+ local constraint=Instance.new('UISizeConstraint')
+ constraint.MaxSize=Vector2.new(960,height)
+ constraint.Parent=f
+ return f
+end
+local header=panel('Header',0,72)
+local heading=text(header,'Heading',UDim2.fromOffset(14,7),UDim2.new(1,-135,0,30),'WILLOW TOWN',C.ink,Enum.Font.Cartoon)
+heading.TextSize=24
+heading.TextXAlignment=Enum.TextXAlignment.Left
+local subtitle=text(header,'Subtitle',UDim2.fromOffset(15,39),UDim2.new(1,-135,0,24),'A small town. A big journey.',C.ink)
+subtitle.TextSize=12
+subtitle.TextXAlignment=Enum.TextXAlignment.Left
+local back=button(header,'TownButton',UDim2.new(1,-112,0,16),UDim2.fromOffset(98,40),'TOWN',C.coral)
+back.Visible=false
+local badge=text(header,'Belt',UDim2.new(1,-115,0,15),UDim2.fromOffset(105,44),'WHITE BELT\nSTARTER TOWN',C.ink,Enum.Font.GothamBold)
+badge.TextSize=11
+local position=text(gui,'Position',UDim2.new(0.5,0,0,92),UDim2.new(0.78,0,0,45),'STANDING',C.ink,Enum.Font.Cartoon)
+position.AnchorPoint=Vector2.new(0.5,0)
+position.BackgroundTransparency=0
+position.BackgroundColor3=C.gold
+position.TextSize=21
+position.Visible=false
+rounded(position,12,2)
+local town=panel('TownGuide',1,144)
+local quest=text(town,'Quest',UDim2.fromOffset(14,8),UDim2.new(1,-28,0,25),'CHAPTER 1 / YOUR FIRST OPEN MAT',C.ink,Enum.Font.GothamBold)
+quest.TextSize=13
+quest.TextXAlignment=Enum.TextXAlignment.Left
+local townMessage=text(town,'TownMessage',UDim2.fromOffset(14,36),UDim2.new(1,-28,0,43),'Visit the academy to meet Mateo. Explore home, the local venue, and the bus stop along the way.',C.ink)
+townMessage.TextSize=13
+local train=button(town,'Train',UDim2.new(0.5,-230,0,85),UDim2.fromOffset(220,36),'TRAIN WITH MATEO  [T]',C.teal)
+local notebookButton=button(town,'Notebook',UDim2.new(0.5,10,0,85),UDim2.fromOffset(220,36),'NOTEBOOK  [N / Y]',C.gold)
+text(town,'WalkHint',UDim2.new(0,8,1,-20),UDim2.new(1,-16,0,16),'WASD / LEFT STICK: walk    E / X: interact',C.ink).TextSize=10
+
+local function centered(name,width,height)
+ local f=frame(gui,name,UDim2.fromScale(0.5,0.5),UDim2.new(0.94,0,0,height),C.cream)
+ f.AnchorPoint=Vector2.new(0.5,0.5)
+ rounded(f,14,3)
+ local constraint=Instance.new('UISizeConstraint')
+ constraint.MaxSize=Vector2.new(width,height)
+ constraint.Parent=f
+ f.Visible=false
+ return f
+end
+local create=centered('CreateFighter',820,330)
+local createTitle=text(create,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-28,0,32),'CREATE YOUR FIGHTER',C.ink,Enum.Font.Cartoon)
+createTitle.TextSize=26
+local createPrompt=text(create,'Prompt',UDim2.fromOffset(14,44),UDim2.new(1,-28,0,20),'',C.ink)
+createPrompt.TextSize=13
+local createButton=button(create,'Confirm',UDim2.new(0.5,-150,1,-52),UDim2.fromOffset(300,40),'',C.teal)
+local createBack=button(create,'Back',UDim2.new(0,14,1,-52),UDim2.fromOffset(110,40),'BACK  [B]',C.coral)
+local function cardGroup(name)
+ local g=frame(create,name,UDim2.fromOffset(0,72),UDim2.new(1,0,0,190),C.cream)
+ g.BackgroundTransparency=1
+ return g
+end
+local backgroundCards,typeCards=cardGroup('Backgrounds'),cardGroup('Types')
+local cardStrokes,typeStrokes={},{}
+local function bonusText(background)
+ local names={}
+ for id in pairs(background.bonus) do table.insert(names,Combat.Actions[id] and Combat.Actions[id].label or (id=='backtake' and 'Back takes' or id)) end
+ table.sort(names)
+ if background.restBonus then table.insert(names,'Faster recovery') end
+ if background.skillPoints then table.insert(names,'+' .. background.skillPoints .. ' skill point') end
+ return 'STRONG AT: ' .. table.concat(names,', ')
+end
+local createStep=1
+local typeChoice=1
+local function highlight(list,choice)
+ for i,st in ipairs(list) do st.Color=i==choice and C.coral or C.ink; st.Thickness=i==choice and 4 or 2 end
+end
+local function refreshCreate()
+ backgroundCards.Visible,typeCards.Visible,createBack.Visible=createStep==1,createStep==2,createStep==2
+ createBack.Size=UDim2.new(0.25,-14,0,40)
+ if createStep==1 then
+  createButton.Position,createButton.Size=UDim2.new(0.15,0,1,-52),UDim2.new(0.7,0,0,40)
+ else
+  createButton.Position,createButton.Size=UDim2.new(0.25,8,1,-52),UDim2.new(0.75,-22,0,40)
+ end
+ local background=Combat.Backgrounds[createChoice]
+ if createStep==1 then
+  createPrompt.Text='STEP 1 OF 2: Where does your journey start?'
+  createButton.Text='NEXT: CHOOSE YOUR TYPE  [A / ENTER]'
+ else
+  createPrompt.Text='STEP 2 OF 2: What is your game?'
+  createButton.Text=string.upper(background.label .. ' / ' .. Combat.Types[typeChoice].label) .. '  [A / ENTER]'
+ end
+end
+local function pickBackground(index)
+ createChoice=(index-1)%#Combat.Backgrounds+1
+ highlight(cardStrokes,createChoice)
+ refreshCreate()
+end
+local function pickType(index)
+ typeChoice=(index-1)%#Combat.Types+1
+ highlight(typeStrokes,typeChoice)
+ refreshCreate()
+end
+local function setCreateStep(step)
+ createStep=step
+ refreshCreate()
+end
+for i,background in ipairs(Combat.Backgrounds) do
+ local card=button(backgroundCards,background.id,UDim2.new((i-1)/3,i==1 and 14 or 6,0,0),UDim2.new(1/3,i==2 and -12 or -20,0,190),'',i==1 and C.gold or (i==2 and Color3.fromRGB(181,219,206) or Color3.fromRGB(255,214,186)))
+ local a=background.attributes
+ local name=text(card,'Name',UDim2.fromOffset(8,8),UDim2.new(1,-16,0,26),i .. '. ' .. string.upper(background.label),C.ink,Enum.Font.Cartoon)
+ name.TextSize=19
+ text(card,'Blurb',UDim2.fromOffset(8,38),UDim2.new(1,-16,0,58),background.blurb,C.ink).TextSize=12
+ local stat=text(card,'Attributes',UDim2.fromOffset(8,98),UDim2.new(1,-16,0,20),string.format('STR %d  AGI %d  END %d  TEC %d',a.Strength,a.Agility,a.Endurance,a.Technique),C.ink,Enum.Font.GothamBold)
+ stat.TextSize=12
+ text(card,'Bonus',UDim2.fromOffset(8,122),UDim2.new(1,-16,0,60),bonusText(background),C.ink).TextSize=11
+ table.insert(cardStrokes,card:FindFirstChildOfClass('UIStroke'))
+ card.Activated:Connect(function() pickBackground(i) end)
+end
+for i,fighterType in ipairs(Combat.Types) do
+ local card=button(typeCards,fighterType.id,UDim2.new((i-1)/2,i==1 and 14 or 6,0,0),UDim2.new(1/2,-20,0,190),'',i==1 and Color3.fromRGB(181,219,206) or C.gold)
+ local name=text(card,'Name',UDim2.fromOffset(8,8),UDim2.new(1,-16,0,26),i .. '. ' .. string.upper(fighterType.label),C.ink,Enum.Font.Cartoon)
+ name.TextSize=19
+ text(card,'Blurb',UDim2.fromOffset(8,40),UDim2.new(1,-16,0,44),fighterType.blurb,C.ink).TextSize=12
+ local strong=text(card,'Strong',UDim2.fromOffset(8,92),UDim2.new(1,-16,0,44),'STRONG ON ' .. string.upper(fighterType.side) .. ': ' .. fighterType.strong,C.ink,Enum.Font.GothamBold)
+ strong.TextSize=11
+ text(card,'Weak',UDim2.fromOffset(8,140),UDim2.new(1,-16,0,40),'WEAK: ' .. fighterType.weak,C.ink).TextSize=11
+ table.insert(typeStrokes,card:FindFirstChildOfClass('UIStroke'))
+ card.Activated:Connect(function() pickType(i) end)
+end
+pickType(1)
+pickBackground(1)
+
+local book=centered('NotebookPanel',640,380)
+local bookTitle=text(book,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'TRAINING NOTEBOOK',C.ink,Enum.Font.Cartoon)
+bookTitle.TextSize=22
+bookTitle.TextXAlignment=Enum.TextXAlignment.Left
+local closeBook=button(book,'Close',UDim2.new(1,-104,0,10),UDim2.fromOffset(90,32),'CLOSE',C.coral)
+local bookList=Instance.new('ScrollingFrame')
+bookList.Name='Entries'
+bookList.Position,bookList.Size=UDim2.fromOffset(14,50),UDim2.new(1,-28,1,-64)
+bookList.BackgroundTransparency,bookList.BorderSizePixel=1,0
+bookList.ScrollBarThickness=6
+bookList.AutomaticCanvasSize=Enum.AutomaticSize.Y
+bookList.CanvasSize=UDim2.new()
+bookList.Parent=book
+local listLayout=Instance.new('UIListLayout')
+listLayout.Padding=UDim.new(0,6)
+listLayout.Parent=bookList
+local function drawNotebook()
+ for _,child in ipairs(bookList:GetChildren()) do if child:IsA('TextLabel') then child:Destroy() end end
+ bookTitle.Text=string.format('TRAINING NOTEBOOK  %d / %d',#notebook,#Combat.Lessons)
+ for i,lesson in ipairs(Combat.Lessons) do
+  local known=table.find(notebook,lesson.id)~=nil
+  local entry=text(bookList,lesson.id,UDim2.new(),UDim2.new(1,-10,0,44),known and (string.upper(lesson.title) .. ': ' .. lesson.text) or '???  Keep training to discover this concept.',C.ink)
+  entry.LayoutOrder=i
+  entry.TextSize=12
+  entry.TextXAlignment=Enum.TextXAlignment.Left
+  entry.BackgroundTransparency=0
+  entry.BackgroundColor3=known and Color3.fromRGB(255,251,232) or Color3.fromRGB(226,222,204)
+  rounded(entry,6)
+ end
+end
+local function toggleNotebook(show)
+ if show==nil then show=not book.Visible end
+ book.Visible=show and mode=='Town' and not creating
+ if book.Visible then drawNotebook() end
+end
+notebookButton.Activated:Connect(function() toggleNotebook() end)
+closeBook.Activated:Connect(function() toggleNotebook(false) end)
+
+local battle=panel('Battle',1,352)
+battle.Visible=false
+local stats=text(battle,'Stats',UDim2.fromOffset(14,7),UDim2.new(1,-28,0,27),'',C.ink,Enum.Font.GothamBold)
+stats.TextSize=14
+local energy=text(battle,'Stamina',UDim2.fromOffset(14,36),UDim2.new(1,-28,0,21),'',C.ink)
+energy.TextSize=12
+local pBack=frame(battle,'YourEnergy',UDim2.new(0,14,0,61),UDim2.new(0.5,-21,0,10),Color3.fromRGB(213,211,189))
+local pFill=frame(pBack,'Fill',UDim2.fromScale(0,0),UDim2.fromScale(1,1),C.teal)
+local rBack=frame(battle,'RivalEnergy',UDim2.new(0.5,7,0,61),UDim2.new(0.5,-21,0,10),Color3.fromRGB(213,211,189))
+local rFill=frame(rBack,'Fill',UDim2.fromScale(0,0),UDim2.fromScale(1,1),C.coral)
+local log=text(battle,'ExchangeLog',UDim2.fromOffset(12,79),UDim2.new(1,-24,0,66),'',C.ink)
+log.BackgroundTransparency=0
+log.BackgroundColor3=Color3.fromRGB(255,251,232)
+log.TextSize=13
+rounded(log,8)
+local coach=text(battle,'Coach',UDim2.fromOffset(12,149),UDim2.new(1,-24,0,34),'',C.ink)
+coach.BackgroundTransparency=0
+coach.BackgroundColor3=Color3.fromRGB(205,232,214)
+coach.TextSize=12
+coach.TextXAlignment=Enum.TextXAlignment.Left
+rounded(coach,8)
+local hint=text(battle,'Hint',UDim2.fromOffset(12,185),UDim2.new(1,-24,0,30),'',C.ink)
+hint.TextSize=11
+local actionGrid=frame(battle,'Actions',UDim2.fromOffset(12,218),UDim2.new(1,-24,0,108),C.cream)
+actionGrid.BackgroundTransparency=1
+local footer=text(battle,'Footer',UDim2.new(0,8,1,-23),UDim2.new(1,-16,0,18),'1-6 / CLICK: choose    D-PAD + A: choose    B: town',C.ink)
+footer.TextSize=10
+local arena=Instance.new('Folder')
+arena.Name='LocalTrainingFighters'
+arena.Parent=workspace
+local rigs={World.Rig(World.Fighter(arena,'You',C.teal),0),World.Rig(World.Fighter(arena,'Mateo',C.coral),1.7)}
+World.ShowPosition(rigs,{position='Standing',top=0},true)
+
+local function popup(rig,value,color)
+ local torso=rig.model:FindFirstChild('Torso')
+ if not torso then return end
+ local board=Instance.new('BillboardGui')
+ board.Size,board.StudsOffset,board.AlwaysOnTop=UDim2.fromOffset(160,60),Vector3.new(0,3,0),true
+ board.Adornee,board.Parent=torso,gui.Parent
+ local label=text(board,'Popup',UDim2.fromScale(0,0),UDim2.fromScale(1,1),value,color,Enum.Font.Cartoon)
+ label.TextScaled,label.TextStrokeTransparency,label.TextStrokeColor3=true,0,C.ink
+ local info=TweenInfo.new(1.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+ TweenService:Create(board,info,{StudsOffset=Vector3.new(0,6,0)}):Play()
+ TweenService:Create(label,info,{TextTransparency=1,TextStrokeTransparency=1}):Play()
+ task.delay(1.4,function() board:Destroy() end)
+end
+local function shake(amount,duration)
+ shakeAmount,shakeUntil=amount,os.clock()+duration
+end
+
+local function request(verb,action,extra)
+ if pending then return end
+ pending=true
+ requestId+=1
+ local ticket=requestId
+ local payload={verb=verb,action=action,revision=state and state.revision,matchId=matchId}
+ for k,v in pairs(extra or {}) do payload[k]=v end
+ remote:FireServer(payload)
+ task.delay(5,function()
+  if pending and requestId==ticket then
+   pending=false
+   if mode=='Match' then hint.Text='No response yet. Please try your choice again.'
+   else townMessage.Text='No response yet. Please try again.' end
+  end
+ end)
+end
+local function focus(index)
+ if #options==0 then return end
+ selected=(index-1)%#options+1
+ for i,s in ipairs(strokes) do s.Color=i==selected and C.coral or C.ink; s.Thickness=i==selected and 4 or 1.5 end
+ local o=options[selected]
+ hint.Text=(o.opening and 'OPENING! This move gets a bonus right now. ' or '') .. o.detail .. (o.enabled and '' or ' Needs more stamina or control.')
+end
+local function choose(index)
+ local option=options[index]
+ if not option or busy then return end
+ focus(index)
+ if not option.enabled then return end
+ request('Choose',option.id)
+end
+local function drawActions()
+ for _, b in ipairs(buttons) do b:Destroy() end
+ table.clear(buttons); table.clear(strokes)
+ if state.phase=='Finished' then
+  options={}
+  local again=button(actionGrid,'Rematch',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),'ANOTHER ROUND  [A / ENTER]',C.gold)
+  again.Activated:Connect(function() if not busy then request('Start') end end)
+  table.insert(buttons,again)
+  hint.Text=state.result .. ' No career rewards or saves in this training prototype.'
+  return
+ end
+ options=Combat.Options(state,1)
+ local columns=2
+ local rows=math.ceil(#options/columns)
+ for i,option in ipairs(options) do
+  local col=(i-1)%columns
+  local row=math.floor((i-1)/columns)
+  local color=option.enabled and (option.opening and OPENING_COLOR or (i%2==1 and C.gold or Color3.fromRGB(181,219,206))) or Color3.fromRGB(219,216,198)
+  local b=button(actionGrid,option.id,UDim2.new(col/columns,col*4,row/rows,row*3),UDim2.new(1/columns,-4,1/rows,-3),(option.opening and '★ ' or '') .. i .. '. ' .. option.label .. '  / ' .. option.cost .. ' STA',color)
+  b.TextSize=12
+  local s=b:FindFirstChildOfClass('UIStroke')
+  table.insert(strokes,s)
+  table.insert(buttons,b)
+  b.Activated:Connect(function() choose(i) end)
+  b.MouseEnter:Connect(function() focus(i) end)
+ end
+ focus(1)
+end
+back.Activated:Connect(function() request('Town') end)
+train.Activated:Connect(function() toggleNotebook(false); request('Start') end)
+local function confirmCreate()
+ if createStep==1 then setCreateStep(2)
+ else request('Create',Combat.Backgrounds[createChoice].id,{fighterType=Combat.Types[typeChoice].id}) end
+end
+createButton.Activated:Connect(confirmCreate)
+createBack.Activated:Connect(function() setCreateStep(1) end)
+Prompts.PromptTriggered:Connect(function(prompt,who)
+ if who and who~=player then return end
+ if mode~='Town' then return end
+ if creating then return end
+ if prompt.Parent and prompt.Parent.Parent and prompt.Parent.Parent.Name=='Academy' then request('Start')
+ else townMessage.Text=prompt.ObjectText end
+end)
+local function renderMatch(packet)
+ local role=state.position=='Standing' and 'FACE TO FACE' or (state.top==1 and 'YOU: TOP' or 'YOU: BOTTOM')
+ local typeRole=Combat.TypeRole(state,1)
+ if typeRole==1 then role ..='  ▲ YOUR GAME' elseif typeRole==-1 then role ..='  ▼ OUT OF YOUR GAME' end
+ position.Text=string.upper(state.position) .. ' / ' .. role
+ stats.Text=string.format('YOU  %d  :  %d  MATEO     |     EXCHANGE %d / %d',state.score[1],state.score[2],math.min(state.turn,state.maxTurns),state.maxTurns)
+ local hook=state.underhook==1 and 'YOU' or (state.underhook==2 and 'MATEO' or 'NONE')
+ energy.Text=string.format('STAMINA  %d / %d     |     CONTROL  %d / %d     |     UNDERHOOK: %s',state.stamina[1],state.stamina[2],state.control[1],state.control[2],hook)
+ local info=TweenInfo.new(0.35,Enum.EasingStyle.Quad)
+ TweenService:Create(pFill,info,{Size=UDim2.fromScale(state.stamina[1]/100,1)}):Play()
+ TweenService:Create(rFill,info,{Size=UDim2.fromScale(state.stamina[2]/100,1)}):Play()
+ log.Text=packet.message or state.last
+ if state.threatOwner~=0 then log.Text ..='  SUBMISSION THREAT: ' .. (state.threatOwner==1 and 'YOU' or 'MATEO') end
+ local lesson=state.lessons and state.lessons[1] and Combat.LessonById[state.lessons[1]]
+ coach.Text=lesson and ('COACH / ' .. string.upper(lesson.title) .. ': ' .. lesson.text) or 'COACH: Watch what Mateo does. Every move has a counter, and mistakes create openings.'
+ drawActions()
+end
+-- Plays both chosen moves, then settles into the new position before revealing the next choices.
+local function playExchange(previous,packet)
+ sequence+=1
+ local ticket=sequence
+ busy=true
+ local now=os.clock()
+ local actions=state.lastActions
+ for actor=1,2 do World.PlayBeat(rigs[actor],actions[actor],0.7,now) end
+ log.Text=string.format('YOU: %s   vs   MATEO: %s',string.upper(Combat.Label(previous,actions[1])),string.upper(Combat.Label(previous,actions[2])))
+ for _,b in ipairs(buttons) do b:Destroy() end
+ table.clear(buttons); table.clear(strokes); options={}
+ hint.Text='...'
+ if actions[1]=='takedown' or actions[2]=='takedown' then task.delay(0.35,function() shake(0.35,0.3) end) end
+ task.delay(0.6,function()
+  if ticket~=sequence then return end
+  World.ShowPosition(rigs,state)
+  if state.position~=previous.position or state.top~=previous.top then shake(0.2,0.25) end
+  for actor=1,2 do
+   local gained=state.score[actor]-previous.score[actor]
+   if gained>0 then popup(rigs[actor],'+' .. gained,C.gold) end
+  end
+  if state.threatOwner~=0 and previous.threatOwner==0 then popup(rigs[state.threatOwner],'THREAT!',C.coral) end
+  if state.underhook~=0 and state.underhook~=previous.underhook then popup(rigs[state.underhook],'UNDERHOOK',C.teal) end
+  if state.position=='Back Control' and previous.position~='Back Control' then popup(rigs[state.top],'BACK TAKE!',C.coral) end
+  if state.opening then task.delay(0.25,function() popup(rigs[state.opening.actor],'OPENING!',OPENING_COLOR) end) end
+  if state.phase=='Finished' then
+   local winner=state.result:find('You') and 1 or (state.result:find('Mateo') and 2)
+   if state.result:find('submission') and winner then
+    World.PlayBeat(rigs[3-winner],'tap',1.4,os.clock())
+    popup(rigs[3-winner],'TAP!',C.cream)
+   end
+   if winner then task.delay(0.5,function() World.PlayBeat(rigs[winner],'cheer',1.2,os.clock()) end) end
+  end
+ end)
+ task.delay(1.15,function()
+  if ticket~=sequence then return end
+  busy=false
+  renderMatch(packet)
+ end)
+end
+remote.OnClientEvent:Connect(function(packet)
+ pending=false
+ requestId+=1
+ local previous,previousMatch=state,matchId
+ mode,state,matchId=packet.mode,packet.state,packet.matchId
+ profile,notebook=packet.profile,packet.notebook or {}
+ local fighting=mode=='Match'
+ creating=not fighting and profile==nil
+ town.Visible,battle.Visible,position.Visible=not fighting and not creating,fighting,fighting
+ create.Visible=creating
+ if fighting or creating then book.Visible=false elseif book.Visible then drawNotebook() end
+ if profile then
+  local background=Combat.BackgroundById[profile.background]
+  local fighterType=Combat.TypeById[profile.type or '']
+  badge.Text='WHITE BELT\n' .. string.upper(background and background.label or '') .. '\n' .. string.upper(fighterType and fighterType.label or '')
+ end
+ back.Visible,badge.Visible=fighting,not fighting
+ if fighting then
+  heading.Text='GROUNDWORK ACADEMY'
+  local mine,rival=Combat.TypeById[state.types and state.types[1] or ''],Combat.TypeById[state.types and state.types[2] or '']
+  subtitle.Text=string.format('YOU: %s   vs   MATEO: %s',string.upper(mine and mine.label or '?'),string.upper(rival and rival.label or '?'))
+  local fresh=previousMatch~=matchId or not previous
+  if fresh then
+   sequence+=1
+   busy=false
+   for actor,entry in ipairs(World.Layout(state)) do
+    local side=actor==1 and -1 or 1
+    World.SetPose(rigs[actor],entry[1],entry[2]*CFrame.new(0,0,5+side*0.5),true)
+    World.SetPose(rigs[actor],entry[1],entry[2])
+   end
+   renderMatch(packet)
+  elseif state.revision~=previous.revision and state.lastActions then
+   playExchange(previous,packet)
+  elseif not busy then
+   renderMatch(packet)
+  end
+ else
+  sequence+=1
+  busy=false
+  heading.Text='WILLOW TOWN'
+  subtitle.Text='A small town. A big journey.'
+  if packet.message then townMessage.Text=packet.message end
+ end
+ gui:SetAttribute('Mode',mode)
+ gui:SetAttribute('Position',state and state.position or 'Town')
+end)
+local function battleInput(_,inputState,input)
+ if creating and mode=='Town' then
+  if inputState==Enum.UserInputState.Begin then
+   local key=input.KeyCode
+   local pick=createStep==1 and pickBackground or pickType
+   local current=createStep==1 and createChoice or typeChoice
+   if key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then pick(current+1)
+   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then pick(current-1)
+   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then confirmCreate()
+   elseif key==Enum.KeyCode.ButtonB or key==Enum.KeyCode.Backspace then setCreateStep(1)
+   else
+    local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three}
+    for i,k in ipairs(keys) do if key==k and (createStep==1 or i<=#Combat.Types) then pick(i); break end end
+   end
+  end
+  return Enum.ContextActionResult.Sink
+ end
+ if mode~='Match' then return Enum.ContextActionResult.Pass end
+ if inputState==Enum.UserInputState.Begin then
+  local key=input.KeyCode
+  if key==Enum.KeyCode.ButtonB then request('Town')
+  elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focus(selected+1)
+  elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focus(selected-1)
+  elseif state and state.phase=='Finished' then
+   if key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then request('Start') end
+  elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then choose(selected)
+  else
+   local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six}
+   for i,k in ipairs(keys) do if key==k then choose(i); break end end
+  end
+ end
+ return Enum.ContextActionResult.Sink
+end
+ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
+Input.InputBegan:Connect(function(input,processed)
+ if processed or mode~='Town' or creating then return end
+ if input.KeyCode==Enum.KeyCode.T then toggleNotebook(false); request('Start')
+ elseif input.KeyCode==Enum.KeyCode.N or input.KeyCode==Enum.KeyCode.ButtonY then toggleNotebook() end
+end)
+local lastMode
+RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+1,function(dt)
+ local now=os.clock()
+ if mode=='Match' then World.Step(rigs,dt,now) end
+ local camera=workspace.CurrentCamera
+ if not camera then return end
+ camera.CameraType=Enum.CameraType.Scriptable
+ local viewport=camera.ViewportSize
+ local aspect=viewport.X/math.max(1,viewport.Y)
+ camera.FieldOfView=45
+ local goal
+ if mode=='Match' then
+  local zoom=math.max(1,1.2/aspect)
+  local center=(rigs[1].root.Position+rigs[2].root.Position)/2
+  local focus=Vector3.new(center.X*0.5+World.Arena.X*0.5,World.Arena.Y+1.6,center.Z*0.5+World.Arena.Z*0.5)
+  local drift=Vector3.new(math.sin(now*0.25)*1.5,0,0)
+  goal=CFrame.lookAt(focus+Vector3.new(6,11,22)*zoom+drift,focus)
+ else
+  local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  local target=root and Vector3.new(math.clamp(root.Position.X,-25,25),0,math.clamp(root.Position.Z,-22,24)) or Vector3.new(0,0,5)
+  goal=CFrame.lookAt(target+Vector3.new(0,58,50)*math.max(1,0.9/aspect),target)
+ end
+ if not cameraCF or lastMode~=mode then cameraCF=goal
+ else cameraCF=cameraCF:Lerp(goal,1-math.exp(-dt*(mode=='Match' and 4 or 8))) end
+ lastMode=mode
+ local final=cameraCF
+ if now<shakeUntil then
+  local a=shakeAmount*(shakeUntil-now)
+  final*=CFrame.new(math.noise(now*25,1)*a,math.noise(now*25,2)*a,0)
+ end
+ camera.CFrame=final
+end)
+remote:FireServer({verb='Ready'})
