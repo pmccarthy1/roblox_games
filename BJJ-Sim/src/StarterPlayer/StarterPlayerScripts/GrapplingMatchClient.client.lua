@@ -9,6 +9,7 @@ local player=Players.LocalPlayer
 local remote=ReplicatedStorage:WaitForChild('GrapplingMatchEvent')
 local World=require(ReplicatedStorage:WaitForChild('GroundworkWorld'))
 local Combat=require(ReplicatedStorage:WaitForChild('GroundworkCombat'))
+local Appearance=require(ReplicatedStorage:WaitForChild('FighterAppearance'))
 game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
 local C=World.Colors
 local state,matchId
@@ -22,7 +23,7 @@ local requestId=0
 local selected=1
 local options,buttons,strokes={},{},{}
 local profile,notebook=nil,{}
-local creating=false
+local creating,loadState=false,'Loading'
 local createChoice=1
 local OPENING_COLOR=Color3.fromRGB(255,166,77)
 local gui=Instance.new('ScreenGui')
@@ -126,12 +127,71 @@ local createPrompt=text(create,'Prompt',UDim2.fromOffset(14,44),UDim2.new(1,-28,
 createPrompt.TextSize=13
 local createButton=button(create,'Confirm',UDim2.new(0.5,-150,1,-52),UDim2.fromOffset(300,40),'',C.teal)
 local createBack=button(create,'Back',UDim2.new(0,14,1,-52),UDim2.fromOffset(110,40),'BACK  [B]',C.coral)
+local createError=text(create,'CreateStatus',UDim2.new(0,12,1,-72),UDim2.new(1,-24,0,18),'',C.ink)
+createError.TextSize=12
 local function cardGroup(name)
  local g=frame(create,name,UDim2.fromOffset(0,72),UDim2.new(1,0,0,190),C.cream)
  g.BackgroundTransparency=1
  return g
 end
 local backgroundCards,typeCards=cardGroup('Backgrounds'),cardGroup('Types')
+local identity=cardGroup('Identity')
+local preview=Instance.new('ViewportFrame')
+preview.Name,preview.Position,preview.Size='Preview',UDim2.fromOffset(14,0),UDim2.new(0.35,-14,1,0)
+preview.BackgroundColor3=C.blue
+preview.Ambient,preview.LightColor=Color3.fromRGB(180,180,180),Color3.new(1,1,1)
+preview.Parent=identity
+rounded(preview,9,2)
+local previewCamera=Instance.new('Camera')
+previewCamera.FieldOfView=38
+previewCamera.Parent,preview.CurrentCamera=preview,previewCamera
+local function framePreview()
+ local aspect=preview.AbsoluteSize.X/math.max(1,preview.AbsoluteSize.Y)
+ local target=Vector3.new(0,2.3,0)
+ previewCamera.CFrame=CFrame.lookAt(target+Vector3.new(3,0.15,-9)*math.max(1,0.6/math.max(aspect,0.1)),target)
+end
+preview:GetPropertyChangedSignal('AbsoluteSize'):Connect(framePreview)
+framePreview()
+local previewWorld=Instance.new('WorldModel')
+previewWorld.Parent=preview
+local random=Random.new()
+local look=Appearance.Random()
+local previewFighter=World.Fighter(previewWorld,'PreviewFighter',C.teal,look)
+local nameBox=Instance.new('TextBox')
+nameBox.Name,nameBox.Position,nameBox.Size='FighterName',UDim2.new(0.35,8,0,0),UDim2.new(0.65,-22,0,29)
+nameBox.BackgroundColor3,nameBox.TextColor3=Color3.new(1,1,1),C.ink
+nameBox.Font,nameBox.TextSize=Enum.Font.GothamBold,14
+nameBox.PlaceholderText,nameBox.ClearTextOnFocus='Fighter name',false
+nameBox.Text=Appearance.Names[random:NextInteger(1,#Appearance.Names)]
+nameBox.Parent=identity
+rounded(nameBox,9,2)
+local choices,identityControls={},{{object=nameBox,activate=function() nameBox:CaptureFocus() end}}
+local identityFocus=1
+local function refreshLook()
+ for i,field in ipairs(Appearance.Fields) do choices[i].Text=field.label .. ': ' .. field.options[look[field.key]][1] end
+ World.StyleFighter(previewFighter,look)
+ World.PosePreview(previewFighter)
+end
+local function addIdentityControl(object,activate)
+ table.insert(identityControls,{object=object,activate=activate})
+ object.Activated:Connect(activate)
+end
+for i,field in ipairs(Appearance.Fields) do
+ local choice=button(identity,field.key,UDim2.new(0.35,8,0,33+(i-1)*24),UDim2.new(0.65,-22,0,21),'',C.gold)
+ choice.TextSize=12
+ choices[i]=choice
+ addIdentityControl(choice,function()
+  look[field.key]=look[field.key]%#field.options+1
+  refreshLook()
+ end)
+end
+local dice={}
+for i,label in ipairs({'Name','Look','All'}) do
+ local roll=button(identity,'Random' .. label,UDim2.new(0.35+(i-1)*0.65/3,8-(i-1)*4,0,155),UDim2.new(0.65/3,-14,0,35),'Roll ' .. label,C.teal)
+ roll.TextSize=11
+ dice[i]=roll
+end
+refreshLook()
 local cardStrokes,typeStrokes={},{}
 local function bonusText(background)
  local names={}
@@ -147,20 +207,22 @@ local function highlight(list,choice)
  for i,st in ipairs(list) do st.Color=i==choice and C.coral or C.ink; st.Thickness=i==choice and 4 or 2 end
 end
 local function refreshCreate()
- backgroundCards.Visible,typeCards.Visible,createBack.Visible=createStep==1,createStep==2,createStep==2
+ backgroundCards.Visible,typeCards.Visible,identity.Visible,createBack.Visible=createStep==1,createStep==2,createStep==3,createStep>1
  createBack.Size=UDim2.new(0.25,-14,0,40)
  if createStep==1 then
   createButton.Position,createButton.Size=UDim2.new(0.15,0,1,-52),UDim2.new(0.7,0,0,40)
  else
   createButton.Position,createButton.Size=UDim2.new(0.25,8,1,-52),UDim2.new(0.75,-22,0,40)
  end
- local background=Combat.Backgrounds[createChoice]
  if createStep==1 then
-  createPrompt.Text='STEP 1 OF 2: Where does your journey start?'
+  createPrompt.Text='STEP 1 OF 3: Where does your journey start?'
   createButton.Text='NEXT: CHOOSE YOUR TYPE  [A / ENTER]'
+ elseif createStep==2 then
+  createPrompt.Text='STEP 2 OF 3: What is your game?'
+  createButton.Text='NEXT: NAME AND APPEARANCE  [A / ENTER]'
  else
-  createPrompt.Text='STEP 2 OF 2: What is your game?'
-  createButton.Text=string.upper(background.label .. ' / ' .. Combat.Types[typeChoice].label) .. '  [A / ENTER]'
+  createPrompt.Text=Combat.Backgrounds[createChoice].label .. ' / ' .. Combat.Types[typeChoice].label .. '    |    STEP 3 OF 3'
+  createButton.Text='CREATE FIGHTER  [ENTER]'
  end
 end
 local function pickBackground(index)
@@ -175,8 +237,24 @@ local function pickType(index)
 end
 local function setCreateStep(step)
  createStep=step
+ createError.Text=''
  refreshCreate()
 end
+local function rollName()
+ nameBox.Text=Appearance.Names[random:NextInteger(1,#Appearance.Names)]
+end
+local function rollLook()
+ look=Appearance.Random(random)
+ refreshLook()
+end
+addIdentityControl(dice[1],rollName)
+addIdentityControl(dice[2],rollLook)
+addIdentityControl(dice[3],function()
+ rollName()
+ rollLook()
+ pickBackground(random:NextInteger(1,#Combat.Backgrounds))
+ pickType(random:NextInteger(1,#Combat.Types))
+end)
 for i,background in ipairs(Combat.Backgrounds) do
  local card=button(backgroundCards,background.id,UDim2.new((i-1)/3,i==1 and 14 or 6,0,0),UDim2.new(1/3,i==2 and -12 or -20,0,190),'',i==1 and C.gold or (i==2 and Color3.fromRGB(181,219,206) or Color3.fromRGB(255,214,186)))
  local a=background.attributes
@@ -202,6 +280,17 @@ for i,fighterType in ipairs(Combat.Types) do
 end
 pickType(1)
 pickBackground(1)
+local loading=centered('FighterLoading',450,124)
+local loadMessage=text(loading,'Status',UDim2.fromOffset(12,9),UDim2.new(1,-24,0,58),'Loading your fighter...',C.ink)
+local retryLoad=button(loading,'Retry',UDim2.new(0.15,0,1,-47),UDim2.new(0.7,0,0,36),'RETRY  [A / ENTER]',C.teal)
+retryLoad.Visible=false
+loading.Visible=true
+town.Visible=false
+local saveStatus=text(header,'SaveStatus',UDim2.new(0,15,1,2),UDim2.new(1,-30,0,20),'',C.ink)
+saveStatus.BackgroundTransparency=0
+saveStatus.BackgroundColor3=C.cream
+saveStatus.TextSize=11
+saveStatus.Visible=false
 
 local book=centered('NotebookPanel',640,380)
 local bookTitle=text(book,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'TRAINING NOTEBOOK',C.ink,Enum.Font.Cartoon)
@@ -303,6 +392,10 @@ local function request(verb,action,extra)
   if pending and requestId==ticket then
    pending=false
    if mode=='Match' then hint.Text='No response yet. Please try your choice again.'
+   elseif creating then createError.Text='No response yet. Please try again.'
+   elseif loading.Visible then
+    loadMessage.Text='No response yet. Please try again.'
+    retryLoad.Visible=true
    else townMessage.Text='No response yet. Please try again.' end
   end
  end)
@@ -329,7 +422,7 @@ local function drawActions()
   local again=button(actionGrid,'Rematch',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),'ANOTHER ROUND  [A / ENTER]',C.gold)
   again.Activated:Connect(function() if not busy then request('Start') end end)
   table.insert(buttons,again)
-  hint.Text=state.result .. ' No career rewards or saves in this training prototype.'
+  hint.Text=state.result .. ' No career rewards in this training prototype.'
   return
  end
  options=Combat.Options(state,1)
@@ -352,14 +445,26 @@ end
 back.Activated:Connect(function() request('Town') end)
 train.Activated:Connect(function() toggleNotebook(false); request('Start') end)
 local function confirmCreate()
- if createStep==1 then setCreateStep(2)
- else request('Create',Combat.Backgrounds[createChoice].id,{fighterType=Combat.Types[typeChoice].id}) end
+ if createStep<3 then setCreateStep(createStep+1); return end
+ if pending then return end
+ local name=Appearance.Name(nameBox.Text)
+ if not name then createError.Text='Enter a name of 2 to 24 characters.'; return end
+ createError.Text='Creating fighter...'
+ request('Create',Combat.Backgrounds[createChoice].id,{fighterType=Combat.Types[typeChoice].id,name=name,look=look})
 end
 createButton.Activated:Connect(confirmCreate)
-createBack.Activated:Connect(function() setCreateStep(1) end)
+table.insert(identityControls,{object=createButton,activate=confirmCreate})
+local function focusIdentity(delta)
+ identityFocus=(identityFocus-1+delta)%#identityControls+1
+ for i,entry in ipairs(identityControls) do
+  entry.object:FindFirstChildOfClass('UIStroke').Color=i==identityFocus and C.coral or C.ink
+ end
+end
+createBack.Activated:Connect(function() setCreateStep(math.max(1,createStep-1)) end)
+retryLoad.Activated:Connect(function() request('RetryLoad') end)
 Prompts.PromptTriggered:Connect(function(prompt,who)
  if who and who~=player then return end
- if mode~='Town' then return end
+ if mode~='Town' or loadState~='Ready' then return end
  if creating then return end
  if prompt.Parent and prompt.Parent.Parent and prompt.Parent.Parent.Name=='Academy' then request('Start')
  else townMessage.Text=prompt.ObjectText end
@@ -422,15 +527,27 @@ local function playExchange(previous,packet)
  end)
 end
 remote.OnClientEvent:Connect(function(packet)
+ if packet.saveUpdate then
+  saveStatus.Text=packet.saveIssue or (packet.studio and 'STUDIO: progress resets when the test ends.' or '')
+  saveStatus.Visible=saveStatus.Text~=''
+  return
+ end
  pending=false
  requestId+=1
  local previous,previousMatch=state,matchId
  mode,state,matchId=packet.mode,packet.state,packet.matchId
  profile,notebook=packet.profile,packet.notebook or {}
+ loadState=packet.loadState
  local fighting=mode=='Match'
- creating=not fighting and profile==nil
- town.Visible,battle.Visible,position.Visible=not fighting and not creating,fighting,fighting
+ creating=loadState=='Ready' and not fighting and profile==nil
+ loading.Visible=loadState~='Ready'
+ retryLoad.Visible=loadState=='Failed'
+ if loading.Visible then loadMessage.Text=packet.message or 'Loading your fighter...' end
+ town.Visible,battle.Visible,position.Visible=not fighting and not creating and not loading.Visible,fighting,fighting
  create.Visible=creating
+ if creating and packet.message then createError.Text=packet.message end
+ saveStatus.Text=packet.saveIssue or (packet.studio and 'STUDIO: progress resets when the test ends.' or '')
+ saveStatus.Visible=saveStatus.Text~=''
  if fighting or creating then book.Visible=false elseif book.Visible then drawNotebook() end
  if profile then
   local background=Combat.BackgroundById[profile.background]
@@ -441,9 +558,10 @@ remote.OnClientEvent:Connect(function(packet)
  if fighting then
   heading.Text='GROUNDWORK ACADEMY'
   local mine,rival=Combat.TypeById[state.types and state.types[1] or ''],Combat.TypeById[state.types and state.types[2] or '']
-  subtitle.Text=string.format('YOU: %s   vs   MATEO: %s',string.upper(mine and mine.label or '?'),string.upper(rival and rival.label or '?'))
+  subtitle.Text=string.format('%s (%s) vs Mateo (%s)',profile.name,mine and mine.label or '?',rival and rival.label or '?')
   local fresh=previousMatch~=matchId or not previous
   if fresh then
+   World.StyleFighter(rigs[1].model,profile.look)
    sequence+=1
    busy=false
    for actor,entry in ipairs(World.Layout(state)) do
@@ -461,16 +579,29 @@ remote.OnClientEvent:Connect(function(packet)
   sequence+=1
   busy=false
   heading.Text='WILLOW TOWN'
-  subtitle.Text='A small town. A big journey.'
+  subtitle.Text=profile and (profile.name .. ' / ' .. Appearance.Fields[1].options[profile.look.presentation][1]) or 'A small town. A big journey.'
   if packet.message then townMessage.Text=packet.message end
  end
  gui:SetAttribute('Mode',mode)
  gui:SetAttribute('Position',state and state.position or 'Town')
 end)
 local function battleInput(_,inputState,input)
+ if Input:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+ if loadState~='Ready' then
+  if retryLoad.Visible and inputState==Enum.UserInputState.Begin and (input.KeyCode==Enum.KeyCode.ButtonA or input.KeyCode==Enum.KeyCode.Return) then request('RetryLoad') end
+  return Enum.ContextActionResult.Sink
+ end
  if creating and mode=='Town' then
   if inputState==Enum.UserInputState.Begin then
    local key=input.KeyCode
+   if createStep==3 then
+    if key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focusIdentity(1)
+    elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focusIdentity(-1)
+    elseif key==Enum.KeyCode.ButtonA then focusIdentity(0); identityControls[identityFocus].activate()
+    elseif key==Enum.KeyCode.Return then confirmCreate()
+    elseif key==Enum.KeyCode.ButtonB or key==Enum.KeyCode.Backspace then setCreateStep(2) end
+    return Enum.ContextActionResult.Sink
+   end
    local pick=createStep==1 and pickBackground or pickType
    local current=createStep==1 and createChoice or typeChoice
    if key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then pick(current+1)
@@ -502,7 +633,7 @@ local function battleInput(_,inputState,input)
 end
 ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
 Input.InputBegan:Connect(function(input,processed)
- if processed or mode~='Town' or creating then return end
+ if processed or mode~='Town' or creating or loadState~='Ready' then return end
  if input.KeyCode==Enum.KeyCode.T then toggleNotebook(false); request('Start')
  elseif input.KeyCode==Enum.KeyCode.N or input.KeyCode==Enum.KeyCode.ButtonY then toggleNotebook() end
 end)
@@ -538,4 +669,4 @@ RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+
  end
  camera.CFrame=final
 end)
-remote:FireServer({verb='Ready'})
+request('Ready')

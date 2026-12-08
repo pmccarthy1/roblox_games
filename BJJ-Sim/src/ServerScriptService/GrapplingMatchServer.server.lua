@@ -2,6 +2,11 @@ local Players=game:GetService('Players')
 local ReplicatedStorage=game:GetService('ReplicatedStorage')
 local Combat=require(ReplicatedStorage:WaitForChild('GroundworkCombat'))
 local World=require(ReplicatedStorage:WaitForChild('GroundworkWorld'))
+local Appearance=require(ReplicatedStorage:WaitForChild('FighterAppearance'))
+local Save=require(script.Parent:WaitForChild('FighterSave'))
+local studio=game:GetService('RunService'):IsStudio()
+local http=game:GetService('HttpService')
+local store=studio and Save.MemoryStore() or game:GetService('DataStoreService'):GetDataStore('GroundworkFighters_v1')
 World.Build()
 local remote=ReplicatedStorage:FindFirstChild('GrapplingMatchEvent')
 if not remote then
@@ -20,11 +25,67 @@ local function unfreeze(session)
 end
 local function send(player,session,message)
  remote:FireClient(player,{mode=session.state and 'Match' or 'Town',state=session.state,matchId=session.id,message=message,
-  profile=session.profile,notebook=session.notebook})
+  profile=session.profile,notebook=session.notebook,loadState=session.loadState,
+  studio=studio,saveIssue=session.saveIssue})
+end
+local function style(player,session,character)
+ if session.profile and character and character==player.Character then World.StyleTown(character,session.profile) end
+end
+local function load(player,session)
+ session.loadState='Loading'
+ send(player,session)
+ local ok,data=pcall(store.GetAsync,store,session.key)
+ local profile,notebook,nameNotice
+ if ok and data~=nil then
+  profile,notebook=Save.Read(data)
+  if profile then
+   local safeName=Save.FilterName(profile.name,player.UserId)
+   if not safeName then
+    nameNotice='Your fighter name could not be displayed. Using Fighter for this session.'
+   end
+   profile.name=safeName or 'Fighter'
+  else
+   ok=false
+  end
+ end
+ if sessions[player]~=session then return end
+ if not ok then
+  warn('Groundwork: fighter load failed for',player.UserId)
+  session.loadState='Failed'
+  send(player,session,'Your fighter could not load. Retry before creating or playing.')
+  return
+ end
+ session.profile=profile
+ if data then session.recordId,session.notebook=data.id,notebook end
+ session.loadState='Ready'
+ style(player,session,player.Character)
+ send(player,session,nameNotice)
+end
+local function flush(session)
+ if session.saving or not session.dirty then return end
+ session.saving=true
+ local snapshot=table.clone(session.notebook)
+ local ok,updated=pcall(store.UpdateAsync,store,session.key,function(current)
+  return Save.MergeNotebook(current,session.recordId,snapshot)
+ end)
+ session.saving=false
+ if ok and updated then
+  session.dirty=#snapshot~=#session.notebook
+  session.saveIssue=nil
+ else
+  warn('Groundwork: notebook save failed for',session.key)
+  session.saveIssue='Notebook progress has not saved. Retrying.'
+ end
+ if sessions[session.player]==session and not session.leaving then
+  remote:FireClient(session.player,{saveUpdate=true,saveIssue=session.saveIssue,studio=studio})
+ end
 end
 local function record(session,state)
  for _,id in ipairs(state.lessons or {}) do
-  if not table.find(session.notebook,id) then table.insert(session.notebook,id) end
+  if not table.find(session.notebook,id) then
+   table.insert(session.notebook,id)
+   session.dirty=true
+  end
  end
 end
 local function begin(player,session)
@@ -41,17 +102,51 @@ local function begin(player,session)
  send(player,session)
 end
 local function setup(player)
- local session={id=0,lastRequest=0,notebook={}}
+ if sessions[player] then return end
+ local session={id=0,lastRequest=-math.huge,player=player,notebook={},key='fighter:'..player.UserId,loadState='Loading'}
  sessions[player]=session
  player.CharacterAdded:Connect(function()
   unfreeze(session)
   session.state=nil
   session.ai=nil
+  style(player,session,player.Character)
   send(player,session)
  end)
+ player.CharacterAppearanceLoaded:Connect(function(character) style(player,session,character) end)
+ task.spawn(load,player,session)
 end
 Players.PlayerAdded:Connect(setup)
-Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
+local function finish(session)
+ local untilTime=os.clock()+10
+ while session.saving and os.clock()<untilTime do task.wait() end
+ flush(session)
+end
+Players.PlayerRemoving:Connect(function(player)
+ local session=sessions[player]
+ if not session then return end
+ session.leaving=true
+ finish(session)
+ sessions[player]=nil
+end)
+game:BindToClose(function()
+ local remaining=0
+ for _,session in pairs(sessions) do
+  remaining+=1
+  task.spawn(function()
+   finish(session)
+   remaining-=1
+  end)
+ end
+ local untilTime=os.clock()+20
+ while remaining>0 and os.clock()<untilTime do task.wait() end
+end)
+task.spawn(function()
+ while task.wait(15) do
+  for _,session in pairs(sessions) do
+   if not session.leaving and session.dirty then task.spawn(flush,session) end
+  end
+ end
+end)
 for _, player in ipairs(Players:GetPlayers()) do setup(player) end
 
 remote.OnServerEvent:Connect(function(player,request)
@@ -63,6 +158,19 @@ remote.OnServerEvent:Connect(function(player,request)
   return
  end
  if request.verb=='Ready' then send(player,session); return end
+ if session.leaving then return end
+ if session.creating then send(player,session,'Your fighter is still being created.'); return end
+ if request.verb=='RetryLoad' then
+  local now=os.clock()
+  if session.loadState=='Failed' and now-session.lastRequest>=1 then
+   session.lastRequest=now
+   load(player,session)
+  else
+   send(player,session,session.loadState=='Failed' and 'Please wait a moment, then retry.' or nil)
+  end
+  return
+ end
+ if session.loadState~='Ready' then send(player,session,'Wait for your fighter to load.'); return end
  if request.verb=='Town' then
   unfreeze(session)
   session.state=nil
@@ -74,13 +182,40 @@ remote.OnServerEvent:Connect(function(player,request)
  if now-session.lastRequest<0.25 then send(player,session,'Please wait a moment before the next choice.'); return end
  session.lastRequest=now
  if request.verb=='Create' then
+  if session.profile then send(player,session,'You already have a fighter.'); return end
   local background=Combat.BackgroundById[typeof(request.action)=='string' and request.action or '']
   if not background then send(player,session,'Choose a background to begin.'); return end
   local fighterType=Combat.TypeById[typeof(request.fighterType)=='string' and request.fighterType or '']
   if not fighterType then send(player,session,'Choose your type: guard player or passer.'); return end
-  if session.state then send(player,session,'Finish your match first.'); return end
-  session.profile={background=background.id,type=fighterType.id,attributes=table.clone(background.attributes),skillPoints=3+(background.skillPoints or 0)}
-  send(player,session,'Fighter created: ' .. background.label .. ' / ' .. fighterType.label .. '. Visit the academy to meet Mateo, a guard player.')
+  local look,name=Appearance.Validate(request.look),Appearance.Name(request.name)
+  if not look then send(player,session,'Choose a valid appearance.'); return end
+  if not name then send(player,session,'Enter a name of 2 to 24 characters.'); return end
+  session.creating=true
+  local filtered,errorMessage=Save.FilterName(name,player.UserId)
+  if session.leaving then return end
+  if not filtered then
+   session.creating=false
+   send(player,session,errorMessage)
+   return
+  end
+  local data={version=1,id=http:GenerateGUID(false),background=background.id,fighterType=fighterType.id,name=name,look=look,notebook={}}
+  local ok,result=pcall(store.UpdateAsync,store,session.key,function(current)
+   if current==nil then return data end
+   return nil
+  end)
+  session.creating=false
+  if session.leaving then return end
+  if not ok then
+   warn('Groundwork: fighter creation save failed for',player.UserId)
+   send(player,session,'Could not confirm the fighter was saved. Try again.')
+   return
+  end
+  if not result then load(player,session); return end
+  session.profile=Save.Read(data)
+  session.profile.name=filtered
+  session.recordId=data.id
+  style(player,session,player.Character)
+  send(player,session,'Fighter created. Visit the academy to meet Mateo, a guard player.')
   return
  end
  if request.verb=='Start' then begin(player,session); return end

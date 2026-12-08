@@ -4,7 +4,7 @@ An original, colorful no-gi grappling RPG prototype for Roblox.
 
 ## Play
 
-Start a Studio playtest. Create a fighter in two steps (number keys or D-pad
+Start a Studio playtest. Create a fighter in three steps (number keys or D-pad
 to pick, Enter / A to continue, Backspace / B to go back).
 
 Step 1, background:
@@ -17,6 +17,17 @@ Step 2, type (what your game is):
 
 - **Guard player**: +10% success on contested moves while on the bottom, -4% on top.
 - **Passer**: +10% success on contested moves while on top, -4% on the bottom.
+
+Step 3, name and appearance:
+
+- Enter a fighter name (2–24 characters) or roll a generated name. Custom names
+  must pass Roblox text filtering.
+- Choose a gender presentation, skin tone, hairstyle, hair color, and rashguard
+  color. These choices do not affect combat. The preview uses the match rig;
+  Willow Town uses a styled Roblox avatar.
+- Roll **Look** for appearance only or **All** to roll appearance, name,
+  background, and fighting type. On a controller, use the D-pad and A to
+  navigate and select on the appearance screen.
 
 Mateo is a guard player and likes to pull or sit to guard. During a match the
 position banner shows **▲ YOUR GAME** or **▼ OUT OF YOUR GAME**.
@@ -57,12 +68,15 @@ Studio throttles playtests when its window is not focused (measured about
 
 ## Current scope
 
-Fighter creation (background and type) and the academy training match are
+The character creator and the academy training match are
 playable. Home, the gear shop, local competition venue, and bus stop are
-explorable landmarks with informational prompts. The fighter profile and
-notebook last only for the current server session. Skill-point spending,
-belt-based technique unlocks, purchases, tournaments, travel, belt
-promotions, and persistent career saves are not implemented.
+explorable landmarks with informational prompts. Live servers use Roblox
+DataStores to save one fighter and the notebook per player. A fighter must load
+successfully before play or creation, and creation does not replace an existing
+save. Notebook updates are retried on a timer and flushed on exit/shutdown.
+Studio uses temporary storage and does not need access to live player data.
+Skill-point spending, belt-based technique unlocks, purchases, tournaments,
+travel, and belt promotions are not implemented.
 
 ## Source and Studio
 

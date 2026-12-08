@@ -134,5 +134,24 @@ return function()
  for _,p in ipairs({'Closed Guard','Open Guard','Half Guard','Side Control','Mount','Back Control'}) do
   assert(seen[p],'Simulation should reach ' .. p)
  end
+
+ local Appearance=require(game.ReplicatedStorage.FighterAppearance)
+ local Save=require(game.ServerScriptService.FighterSave)
+ local look=Appearance.Random(Random.new(4))
+ assert(Appearance.Validate(look),'Random looks are valid')
+ assert(not Appearance.Validate({presentation=1,skin=99,hairStyle=1,hairColor=1,gear=1}),'Out-of-range looks are rejected')
+ assert(not Appearance.Validate({presentation=1.5,skin=1,hairStyle=1,hairColor=1,gear=1}),'Fractional choices are rejected')
+ assert(Appearance.Name('  Ana Lima ')=='Ana Lima','Names are trimmed')
+ assert(not Appearance.Name('A') and not Appearance.Name(string.rep('x',25)) and not Appearance.Name('Bad\nName'),'Invalid names are rejected')
+ local record={version=1,id='a',background='MMA',fighterType='Passer',name='Ana Lima',look=look,notebook={'granby','bogus','granby'}}
+ local profile,notebook=Save.Read(record)
+ assert(profile and profile.type=='Passer' and profile.skillPoints==3 and #notebook==1,'Saved fighters load and drop unknown lessons')
+ assert(not Save.Read({version=1,id='a',background='MMA',fighterType='Nope',name='Ana Lima',look=look,notebook={}}),'Corrupt saves do not load')
+ local merged=Save.MergeNotebook(record,'a',{'underhook'})
+ assert(merged and #merged.notebook==2 and #record.notebook==3,'Notebook merges without mutating the stored record')
+ assert(not Save.MergeNotebook(record,'other',{'underhook'}) and not Save.MergeNotebook(nil,'a',{}),'Saves never overwrite a different or missing fighter')
+ local store=Save.MemoryStore()
+ store:UpdateAsync('k',function(current) return current==nil and record or nil end)
+ assert(store:UpdateAsync('k',function(current) return current==nil and {} or nil end)==nil and store:GetAsync('k')==record,'Creation does not replace an existing fighter')
  return {passed=true,matches=150,exchanges=exchanges}
 end

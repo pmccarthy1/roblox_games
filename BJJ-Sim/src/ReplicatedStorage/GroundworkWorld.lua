@@ -1,3 +1,4 @@
+local Appearance = require(script.Parent:WaitForChild('FighterAppearance'))
 local World = {}
 local C = {
  grass = Color3.fromRGB(143, 203, 119), darkGrass = Color3.fromRGB(91, 165, 100),
@@ -120,7 +121,7 @@ function World.Build()
  return root
 end
 
-function World.Fighter(parent, name, color)
+function World.Fighter(parent, name, color, look)
  local model = Instance.new('Model')
  model.Name = name
  local skin = Color3.fromRGB(229, 177, 139)
@@ -139,10 +140,41 @@ function World.Fighter(parent, name, color)
   local p = block(model, key, definition[1], CFrame.new(), definition[2], false)
   if key == 'Head' then p.Shape = Enum.PartType.Ball end
  end
+ if look then World.StyleFighter(model, look) end
  model.Parent = parent
  return model
 end
 
+function World.StyleFighter(model, look)
+ local skin, gear = Appearance.Colors(look)
+ for _, name in ipairs({'Head','LeftHand','RightHand','LeftLeg','RightLeg'}) do model[name].Color = skin end
+ for _, name in ipairs({'Torso','LeftArm','RightArm'}) do model[name].Color = gear end
+ model:SetAttribute('HairOffset', Appearance.Hair(model.Hair, look))
+end
+
+function World.StyleTown(character, profile)
+ local humanoid = character:FindFirstChildOfClass('Humanoid')
+ local head = character:FindFirstChild('Head')
+ if not humanoid or not head then return end
+ local skin, gear = Appearance.Colors(profile.look)
+ for _, item in ipairs(character:GetChildren()) do
+  if item:IsA('Accessory') or item:IsA('Clothing') or item:IsA('ShirtGraphic') then item:Destroy() end
+ end
+ local body = character:FindFirstChildOfClass('BodyColors') or Instance.new('BodyColors')
+ body.HeadColor3, body.LeftLegColor3, body.RightLegColor3 = skin, skin, skin
+ body.TorsoColor3, body.LeftArmColor3, body.RightArmColor3 = gear, gear, gear
+ body.Parent = character
+ local hair = character:FindFirstChild('FighterHair') or block(character, 'FighterHair', Vector3.one, head.CFrame, skin, false)
+ local offset = Appearance.Hair(hair, profile.look)
+ hair.Size *= head.Size.X / 1.6
+ if not hair:FindFirstChildOfClass('WeldConstraint') then
+  hair.CFrame = head.CFrame * CFrame.new(offset.Position * (head.Size.Y / 1.55))
+  hair.Anchored, hair.Massless, hair.CanTouch, hair.CanQuery = false, true, false, false
+  local weld = Instance.new('WeldConstraint')
+  weld.Part0, weld.Part1, weld.Parent = head, hair, hair
+ end
+ humanoid.DisplayName = profile.name
+end
 
 -- Pose angles are degrees. Pitch: + swings limbs forward / leans torso back. Roll: + splays limbs outward.
 local KEYS = {'ty','tz','tp','tr','hp','alp','arp','alr','arr','llp','lrp','llr','lrr'}
@@ -224,7 +256,7 @@ local function solve(rig, p, rootCF, out)
  local torso = rootCF * CFrame.new(0, p.ty, p.tz) * CFrame.Angles(rad(p.tp), 0, rad(p.tr))
  local head = torso * CFrame.new(0, 1.5, 0) * CFrame.Angles(rad(p.hp), 0, 0)
  out.Torso, out.Head, out.Shorts = torso, head, torso * CFrame.new(0, -1, 0)
- out.Hair = head * CFrame.new(0, 0.62, 0.03)
+ out.Hair = head * (rig.model:GetAttribute('HairOffset') or CFrame.new(0, 0.62, 0.03))
  out.LeftEye, out.RightEye = head * CFrame.new(-0.3, 0.07, -0.65), head * CFrame.new(0.3, 0.07, -0.65)
  out.Mouth, out.Patch = head * CFrame.new(0, -0.28, -0.69), torso * CFrame.new(0.35, 0.25, -0.45)
  for _, side in ipairs({{'Left', -1, 'alp', 'alr', 'llp', 'llr'}, {'Right', 1, 'arp', 'arr', 'lrp', 'lrr'}}) do
@@ -234,6 +266,13 @@ local function solve(rig, p, rootCF, out)
   local hip = torso * CFrame.new(x * 0.45, -1.1, 0) * CFrame.Angles(rad(p[side[5]]), 0, x * rad(p[side[6]]))
   out[name .. 'Leg'] = hip * CFrame.new(0, -0.65, 0)
  end
+end
+
+function World.PosePreview(model)
+ local rig = World.Rig(model)
+ local parts = {}
+ solve(rig, rig.cur, rig.root, parts)
+ for _, part in ipairs(rig.parts) do part.CFrame = parts[part.Name] end
 end
 
 local UPRIGHT = {Standing=true, Stance=true}
