@@ -37,8 +37,28 @@ door and press E / controller X, or use the training button / T shortcut.
 Press N / controller Y (or the Notebook button) in town to review the
 lessons you have discovered.
 
+New fighters earn two beginner stripes before their first spar. Open **Practice**
+or press P / controller L1: complete the sweep choice drill, then select and
+complete the passing drill. Choose with 1–2 or D-pad + A; use 3–4 or L1–R1
+to switch drills. Mistakes can be retried, and drills can be replayed. A
+returning fighter whose save predates practice retains access to sparring.
+These are playful concept puzzles, not physical technique instruction.
+
+Open **Manual** / press M / controller R2 in town for a short, replayable
+choice puzzle with Mateo about hand fighting and openings. Choose with 1–2,
+click/tap, or D-pad + A; B or Escape closes it. Completing the lesson unlocks
+Takedowns rank 1 without spending a skill point. Existing ranks and points are
+preserved, and replaying the lesson does not grant another reward. You can
+also unlock the takedown by spending a skill point as before. This is a playful
+game concept, not a substitute for coached practice.
+The lesson mentions sprawling as a shot defense; a sprawl move is not yet
+implemented in matches.
+
 Open **Skills** / press K in town to spend skill points. Skill branches unlock
-techniques and ranks 2+ improve related moves. Finish matches to earn XP; wins,
+techniques and ranks 2+ improve related moves. From the start, fighters can
+sweep from open or half guard and use a basic pass from open guard to half
+guard or from half guard to side control. The hip bump and knee cut still
+require skill ranks. Finish matches to earn XP; wins,
 draws, and losses all grant XP. Each level grants one skill point. White belt
 covers levels 1–5, and beating Mateo in the promotion test at level 5 earns
 Blue belt and two additional skill points. Higher belts raise the branch cap,
@@ -69,15 +89,18 @@ This is a simplified prototype ruleset, not an official competition ruleset.
 Fighters use a procedural jointed rig (`World.Rig`, `World.Step`): poses blend
 smoothly, idle stance and breathing loop, and each exchange plays both chosen
 moves as short animation beats before the new position and next choices
-appear. These are stylized placeholders, not finished grappling animations.
+appear. In half guard the bottom fighter wraps one of the top fighter's legs.
+In open or half guard, an underhook reaches under the opponent's arm and stays
+in place as long as that fighter holds the underhook. The poses are still stylized.
 
 Studio throttles playtests when its window is not focused (measured about
 10 FPS); click into the viewport before judging smoothness.
 
 ## Current scope
 
-The character creator, academy training match, skill tree, XP/level progression,
-and White-to-Blue promotion test and skippable montage are playable. Home, the
+The character creator, beginner practice drills, academy training match, first
+manual lesson, skill tree, XP/level progression, and White-to-Blue promotion
+test and skippable montage are playable. Home, the
 gear shop, local competition venue, and bus stop are explorable landmarks with
 informational prompts. Live servers use Roblox DataStores to save one fighter, career
 progress, and the notebook per player. A fighter must load successfully before
@@ -117,4 +140,5 @@ Granby and back take counters, back control, openings, background and type bonus
 illegal/unaffordable moves, submission defense, and 150 seeded simulated
 matches that must reach every position. Progression checks cover XP awards,
 level-ups, skill spending and technique gating, White-to-Blue promotion, and
-version 1 save migration.
+version 1 save migration, manual lesson rewards, beginner stripe ordering and
+persistence, legacy sparring access, and starter sweeps and passes.

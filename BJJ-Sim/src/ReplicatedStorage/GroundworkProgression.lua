@@ -14,21 +14,21 @@ for _, belt in ipairs(Progression.Belts) do Progression.BeltById[belt.id] = belt
 
 Progression.Branches = {
  {id='Takedowns', title='Takedowns', ranks={
-  {description='Unlock the takedown entry.', unlocks='takedown'},
+  {description='Unlock the takedown, or complete its Academy Manual lesson.', unlocks='takedown'},
   {description='Improve takedown timing by 3%.'},
   {description='Improve takedown timing by another 3%.'},
   {description='Improve takedown timing by another 3%.'},
   {description='Improve takedown timing by another 3%.'},
  }},
  {id='Guard', title='Guard', ranks={
-  {description='Unlock the hip bump and sweep.', unlocks='hipbump, sweep'},
+  {description='Unlock the hip bump. The basic sweep is available from the start.', unlocks='hipbump'},
   {description='Improve hip bumps and sweeps by 3%.'},
   {description='Improve hip bumps and sweeps by another 3%.'},
   {description='Improve hip bumps and sweeps by another 3%.'},
   {description='Improve hip bumps and sweeps by another 3%.'},
  }},
  {id='Passing', title='Passing', ranks={
-  {description='Unlock the knee cut and safe half-guard pass.', unlocks='kneecut, pass'},
+  {description='Unlock the knee cut. The basic pass is available from the start.', unlocks='kneecut'},
   {description='Improve underhooks and passes by 3%.'},
   {description='Improve underhooks and passes by another 3%.'},
   {description='Improve underhooks and passes by another 3%.'},
@@ -61,8 +61,8 @@ for _, branch in ipairs(Progression.Branches) do Progression.BranchById[branch.i
 
 Progression.ActionRequirements = {
  takedown='Takedowns',
- hipbump='Guard', sweep='Guard',
- kneecut='Passing', pass='Passing',
+ hipbump='Guard',
+ kneecut='Passing',
  advance='TopControl',
  attack='Submissions',
  granby='Escapes',
@@ -91,7 +91,7 @@ function Progression.PromotionReady(profile)
 end
 
 function Progression.New(skillPoints)
- return {xp=0,level=1,belt='White',skillPoints=skillPoints or 3,ranks={}}
+ return {xp=0,level=1,belt='White',skillPoints=skillPoints or 3,ranks={},manual={},training={}}
 end
 
 function Progression.Validate(data)
@@ -112,7 +112,64 @@ function Progression.Validate(data)
    if rank > 0 then ranks[id] = rank end
   end
  end
- return {xp=data.xp,level=data.level,belt=belt.id,skillPoints=data.skillPoints,ranks=ranks}
+ if data.manual ~= nil and typeof(data.manual) ~= 'table' then return nil end
+ if data.manual and data.manual.takedown ~= nil and data.manual.takedown ~= true then return nil end
+ local manual = {}
+ if data.manual and data.manual.takedown then manual.takedown = true end
+ if data.training ~= nil and typeof(data.training) ~= 'table' then return nil end
+ local training = {}
+ if data.training == nil then
+  training.exempt = true
+ else
+  for _,id in ipairs({'sweep','pass','exempt'}) do
+   if data.training[id] ~= nil and data.training[id] ~= true then return nil end
+   if data.training[id] then training[id] = true end
+  end
+  if training.pass and not training.sweep and not training.exempt then return nil end
+ end
+ return {xp=data.xp,level=data.level,belt=belt.id,skillPoints=data.skillPoints,ranks=ranks,manual=manual,training=training}
+end
+
+function Progression.Stripes(profile)
+ if profile.training.exempt then return 2 end
+ return (profile.training.sweep and 1 or 0) + (profile.training.pass and 1 or 0)
+end
+
+function Progression.PracticeGuard(profile, drill, choice)
+ if drill ~= 'sweep' and drill ~= 'pass' then return false, false, 'That drill is unavailable.' end
+ if drill == 'pass' and not profile.training.sweep and not profile.training.exempt then
+  return false, false, 'Complete the sweep drill before the passing drill.'
+ end
+ if choice ~= 'move' and choice ~= 'wait' then return false, false, 'Choose one of the two answers.' end
+ if choice == 'wait' then
+  return false, false, 'Mateo: Look for a chance to move. Give it another try!'
+ end
+ local learned = not profile.training[drill]
+ profile.training[drill] = true
+ if drill == 'sweep' then
+  return true, learned, 'Mateo: Nice! A committed passer can give you a chance to sweep. '
+   .. (learned and 'Stripe 1 earned! Choose the passing drill next.' or 'Sweep practice complete!')
+ end
+ return true, learned, 'Mateo: Nice! Passing can take you from open guard to half guard. '
+  .. (learned and 'Stripe 2 earned! You can spar now.' or 'Passing practice complete!')
+end
+
+function Progression.PracticeTakedown(profile, choice)
+ if choice == 'rush' then
+  return false, false, 'Mateo: Rushing can leave you open. Try creating an opening first!'
+ end
+ if choice ~= 'handfight' then return false, false, 'Choose one of the two answers.' end
+ local learned = not profile.manual.takedown
+ profile.manual.takedown = true
+ local unlocked = (profile.ranks.Takedowns or 0) < 1
+ if unlocked then profile.ranks.Takedowns = 1 end
+ local message = 'Mateo: Nice! Hand fighting can help create an opening for your shot.'
+ if unlocked then
+  message ..= ' Takedown unlocked at rank 1 without spending a point!'
+ else
+  message ..= ' Lesson complete. You already know the takedown.'
+ end
+ return true, learned or unlocked, message
 end
 
 function Progression.CanUseAction(ranks, action)

@@ -27,6 +27,8 @@ end
 local function snapshotProfile(profile)
  local snapshot=table.clone(profile)
  snapshot.ranks=table.clone(profile.ranks)
+ snapshot.manual=table.clone(profile.manual)
+ snapshot.training=table.clone(profile.training)
  return snapshot
 end
 local function unfreeze(session)
@@ -106,6 +108,10 @@ local function begin(player,session)
  local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
  if not root then send(player,session,'Your fighter is still loading. Try again in a moment.'); return end
  if not session.profile then send(player,session,'Create your fighter first.'); return end
+ if Progression.Stripes(session.profile)<2 then
+  send(player,session,'Earn your first two stripes in Practice before sparring.')
+  return
+ end
  unfreeze(session)
  session.root,session.wasAnchored=root,root.Anchored
  root.Anchored=true
@@ -220,7 +226,7 @@ remote.OnServerEvent:Connect(function(player,request)
   local career=Progression.New(3+(background.skillPoints or 0))
   local data={version=2,id=http:GenerateGUID(false),background=background.id,fighterType=fighterType.id,
    name=name,look=look,notebook={},xp=career.xp,level=career.level,belt=career.belt,
-   skillPoints=career.skillPoints,ranks=career.ranks}
+   skillPoints=career.skillPoints,ranks=career.ranks,manual=career.manual,training=career.training}
   local ok,result=pcall(store.UpdateAsync,store,session.key,function(current)
    if current==nil then return data end
    return nil
@@ -238,7 +244,23 @@ remote.OnServerEvent:Connect(function(player,request)
   session.recordId=data.id
   session.notebook={}
   style(player,session,player.Character)
-  send(player,session,'Fighter created. Spend your starter skill points in Skills, then train with Mateo.')
+  send(player,session,'Fighter created. Earn two stripes in Practice before sparring.')
+  return
+ end
+ if request.verb=='Practice' then
+  if not session.profile then send(player,session,'Create your fighter before practicing.'); return end
+  if session.state then send(player,session,'Return to town before practicing.'); return end
+  local _,changed,message=Progression.PracticeGuard(session.profile,request.drill,request.action)
+  if changed then markDirty(session) end
+  send(player,session,message)
+  return
+ end
+ if request.verb=='Manual' then
+  if not session.profile then send(player,session,'Create your fighter before studying.'); return end
+  if session.state then send(player,session,'Return to town before studying.'); return end
+  local _,changed,message=Progression.PracticeTakedown(session.profile,request.action)
+  if changed then markDirty(session) end
+  send(player,session,message)
   return
  end
  if request.verb=='Spend' then

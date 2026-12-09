@@ -105,16 +105,19 @@ position.BackgroundColor3=C.gold
 position.TextSize=21
 position.Visible=false
 rounded(position,12,2)
-local town=panel('TownGuide',1,160)
+local town=panel('TownGuide',1,196)
 local quest=text(town,'Quest',UDim2.fromOffset(14,8),UDim2.new(1,-28,0,25),'CHAPTER 1 / YOUR FIRST OPEN MAT',C.ink,Enum.Font.GothamBold)
 quest.TextSize=13
 quest.TextXAlignment=Enum.TextXAlignment.Left
 local townMessage=text(town,'TownMessage',UDim2.fromOffset(14,36),UDim2.new(1,-28,0,43),'Visit the academy to meet Mateo. Explore home, the local venue, and the bus stop along the way.',C.ink)
 townMessage.TextSize=13
-local train=button(town,'Train',UDim2.new(0,14,0,85),UDim2.new(1/3,-20,0,36),'TRAIN  [T]',C.teal)
-local skillsButton=button(town,'Skills',UDim2.new(1/3,4,0,85),UDim2.new(1/3,-12,0,36),'SKILLS  [K / R1]',C.gold)
-local notebookButton=button(town,'Notebook',UDim2.new(2/3,-2,0,85),UDim2.new(1/3,-12,0,36),'NOTEBOOK  [N / Y]',C.gold)
-train.TextSize,skillsButton.TextSize,notebookButton.TextSize=11,11,11
+local train=button(town,'Train',UDim2.new(0,14,0,85),UDim2.new(0.25,-17,0,36),'TRAIN  [T]',C.teal)
+local skillsButton=button(town,'Skills',UDim2.new(0.25,4,0,85),UDim2.new(0.25,-8,0,36),'SKILLS  [K / R1]',C.gold)
+local notebookButton=button(town,'Notebook',UDim2.new(0.5,4,0,85),UDim2.new(0.25,-8,0,36),'NOTEBOOK  [N / Y]',C.gold)
+local manualButton=button(town,'Manual',UDim2.new(0.75,4,0,85),UDim2.new(0.25,-18,0,36),'MANUAL  [M / R2]',C.teal)
+train.TextSize,skillsButton.TextSize,notebookButton.TextSize,manualButton.TextSize=11,11,11,11
+local practiceButton=button(town,'Practice',UDim2.new(0,14,0,126),UDim2.new(1,-28,0,34),'PRACTICE / STRIPES  [P / L1]',C.teal)
+practiceButton.TextSize=11
 text(town,'WalkHint',UDim2.new(0,8,1,-20),UDim2.new(1,-16,0,16),'WASD / LEFT STICK: walk    E / X: interact',C.ink).TextSize=10
 
 local function centered(name,width,height)
@@ -329,11 +332,13 @@ local function drawNotebook()
   rounded(entry,6)
  end
 end
-local skillPanel
+local skillPanel,manualPanel,practicePanel,togglePractice
 local function toggleNotebook(show)
  if show==nil then show=not book.Visible end
  book.Visible=show and mode=='Town' and not creating
  if book.Visible and skillPanel then skillPanel.Visible=false end
+ if book.Visible and manualPanel then manualPanel.Visible=false end
+ if book.Visible and practicePanel then practicePanel.Visible=false end
  if book.Visible then drawNotebook() end
 end
 notebookButton.Activated:Connect(function() toggleNotebook() end)
@@ -361,6 +366,87 @@ skillList.Parent=skillPanel
 local skillLayout=Instance.new('UIListLayout')
 skillLayout.Padding=UDim.new(0,5)
 skillLayout.Parent=skillList
+
+manualPanel=centered('AcademyManual',680,370)
+local manualTitle=text(manualPanel,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'ACADEMY MANUAL',C.ink,Enum.Font.Cartoon)
+manualTitle.TextSize=22
+manualTitle.TextXAlignment=Enum.TextXAlignment.Left
+local closeManual=button(manualPanel,'Close',UDim2.new(1,-104,0,10),UDim2.fromOffset(90,32),'CLOSE  [B]',C.coral)
+local manualLesson=text(manualPanel,'Lesson',UDim2.fromOffset(14,45),UDim2.new(1,-28,0,28),'LESSON 1 / MAKING AN OPENING',C.ink,Enum.Font.GothamBold)
+manualLesson.TextSize=13
+local manualScene=text(manualPanel,'Scene',UDim2.fromOffset(14,77),UDim2.new(1,-28,0,73),
+ 'MATEO IS BALANCED AND WATCHING FOR YOUR SHOT\nWhat could help create an opening before your takedown?',C.ink)
+manualScene.BackgroundTransparency=0
+manualScene.BackgroundColor3=Color3.fromRGB(205,232,214)
+manualScene.TextSize=14
+rounded(manualScene,8)
+local manualChoices={
+ button(manualPanel,'HandFight',UDim2.new(0,14,0,160),UDim2.new(0.5,-19,0,50),'1. HAND FIGHT',C.teal),
+ button(manualPanel,'Rush',UDim2.new(0.5,5,0,160),UDim2.new(0.5,-19,0,50),'2. RUSH IN',C.gold),
+}
+local manualFeedback=text(manualPanel,'Feedback',UDim2.fromOffset(14,220),UDim2.new(1,-28,0,72),'',C.ink)
+manualFeedback.TextSize=13
+local manualHint=text(manualPanel,'Hint',UDim2.new(0,14,1,-57),UDim2.new(1,-28,0,46),
+ 'A sprawl can defend a shot; this lesson is about setting one up.\n1–2 / CLICK or D-PAD + A: choose   B: close\nA game idea, not a substitute for coached practice.',C.ink)
+manualHint.TextSize=10
+local manualSelected=1
+local function focusManual(index)
+ manualSelected=(index-1)%#manualChoices+1
+ for i,b in ipairs(manualChoices) do
+  local stroke=b:FindFirstChildOfClass('UIStroke')
+  stroke.Color=i==manualSelected and C.coral or C.ink
+  stroke.Thickness=i==manualSelected and 4 or 2
+ end
+end
+
+practicePanel=centered('PracticePanel',680,390)
+local practiceTitle=text(practicePanel,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'ACADEMY PRACTICE',C.ink,Enum.Font.Cartoon)
+practiceTitle.TextSize=22
+practiceTitle.TextXAlignment=Enum.TextXAlignment.Left
+local closePractice=button(practicePanel,'Close',UDim2.new(1,-104,0,10),UDim2.fromOffset(90,32),'CLOSE  [B]',C.coral)
+local stripeStatus=text(practicePanel,'Stripes',UDim2.fromOffset(14,43),UDim2.new(1,-28,0,22),'',C.ink,Enum.Font.GothamBold)
+stripeStatus.TextSize=12
+local practiceTabs={
+ button(practicePanel,'SweepTab',UDim2.new(0,14,0,70),UDim2.new(0.5,-19,0,38),'1ST STRIPE / SWEEP',C.gold),
+ button(practicePanel,'PassTab',UDim2.new(0.5,5,0,70),UDim2.new(0.5,-19,0,38),'2ND STRIPE / PASS',C.gold),
+}
+local practiceScene=text(practicePanel,'Scene',UDim2.fromOffset(14,115),UDim2.new(1,-28,0,64),'',C.ink)
+practiceScene.BackgroundTransparency=0
+practiceScene.BackgroundColor3=Color3.fromRGB(205,232,214)
+practiceScene.TextSize=13
+rounded(practiceScene,8)
+local practiceChoices={
+ button(practicePanel,'Move',UDim2.new(0,14,0,188),UDim2.new(0.5,-19,0,44),'',C.teal),
+ button(practicePanel,'Wait',UDim2.new(0.5,5,0,188),UDim2.new(0.5,-19,0,44),'2. WAIT',C.gold),
+}
+local practiceFeedback=text(practicePanel,'Feedback',UDim2.fromOffset(14,238),UDim2.new(1,-28,0,67),'',C.ink)
+practiceFeedback.TextSize=13
+local practiceHint=text(practicePanel,'Hint',UDim2.new(0,14,1,-57),UDim2.new(1,-28,0,46),
+ '1–2 / CLICK or D-PAD + A: choose   3–4 / L1–R1: drills   B: close\nA playful game idea, not a substitute for coached practice.',C.ink)
+practiceHint.TextSize=10
+local practiceDrill,practiceSelected='sweep',1
+local function focusPractice(index)
+ practiceSelected=(index-1)%#practiceChoices+1
+ for i,b in ipairs(practiceChoices) do
+  local stroke=b:FindFirstChildOfClass('UIStroke')
+  stroke.Color=i==practiceSelected and C.coral or C.ink
+  stroke.Thickness=i==practiceSelected and 4 or 2
+ end
+end
+local function drawPractice()
+ local stripes=Progression.Stripes(profile)
+ stripeStatus.Text=profile.training.exempt and 'RETURNING FIGHTER / SPARRING AVAILABLE'
+  or string.format('BEGINNER PRACTICE / %d OF 2 STRIPES',stripes)
+ practiceTabs[1].Text=profile.training.sweep and 'SWEEP / COMPLETE' or '1ST STRIPE / SWEEP'
+ practiceTabs[2].Text=profile.training.pass and 'PASS / COMPLETE'
+  or (not profile.training.sweep and not profile.training.exempt and 'PASS / LOCKED' or '2ND STRIPE / PASS')
+ practiceTabs[1].BackgroundColor3=practiceDrill=='sweep' and C.teal or C.gold
+ practiceTabs[2].BackgroundColor3=practiceDrill=='pass' and C.teal or C.gold
+ practiceScene.Text=practiceDrill=='sweep'
+  and 'YOU ARE ON THE BOTTOM. Mateo commits his weight forward while passing. What could reverse the position?'
+  or 'YOU ARE ON TOP IN OPEN GUARD. Mateo pauses to rest. What could help you advance?'
+ practiceChoices[1].Text=practiceDrill=='sweep' and '1. TRY A SWEEP' or '1. PASS TO HALF GUARD'
+end
 
 local battle=panel('Battle',1,352)
 battle.Visible=false
@@ -482,6 +568,8 @@ local function request(verb,action,extra)
    pending=false
    if mode=='Match' then hint.Text='No response yet. Please try your choice again.'
    elseif creating then createError.Text='No response yet. Please try again.'
+   elseif manualPanel.Visible then manualFeedback.Text='No response yet. Please try your choice again.'
+   elseif practicePanel.Visible then practiceFeedback.Text='No response yet. Please try your choice again.'
    elseif loading.Visible then
     loadMessage.Text='No response yet. Please try again.'
     retryLoad.Visible=true
@@ -536,11 +624,70 @@ local function toggleSkills(show)
  skillPanel.Visible=show and mode=='Town' and not creating and loadState=='Ready' and profile~=nil
  if skillPanel.Visible then
   toggleNotebook(false)
+  manualPanel.Visible=false
+  practicePanel.Visible=false
   drawSkills()
  end
 end
 skillsButton.Activated:Connect(function() toggleSkills() end)
 closeSkills.Activated:Connect(function() toggleSkills(false) end)
+local function toggleManual(show)
+ if show==nil then show=not manualPanel.Visible end
+ manualPanel.Visible=show and mode=='Town' and not creating and loadState=='Ready' and profile~=nil
+ if manualPanel.Visible then
+  toggleNotebook(false)
+  skillPanel.Visible=false
+  practicePanel.Visible=false
+  manualFeedback.Text=profile.manual.takedown and 'Lesson complete! You can play again anytime.'
+   or 'Mateo: A good move starts with noticing what your partner is doing.'
+  focusManual(1)
+ end
+end
+local function chooseManual(index)
+ focusManual(index)
+ request('Manual',index==1 and 'handfight' or 'rush')
+end
+manualButton.Activated:Connect(function() toggleManual() end)
+closeManual.Activated:Connect(function() toggleManual(false) end)
+for i,choice in ipairs(manualChoices) do choice.Activated:Connect(function() chooseManual(i) end) end
+togglePractice=function(show)
+ if show==nil then show=not practicePanel.Visible end
+ practicePanel.Visible=show and mode=='Town' and not creating and loadState=='Ready' and profile~=nil
+ if practicePanel.Visible then
+  toggleNotebook(false)
+  skillPanel.Visible=false
+  manualPanel.Visible=false
+  practiceDrill=profile.training.sweep and 'pass' or 'sweep'
+  practiceFeedback.Text='Mateo: Let’s practice a little before sparring.'
+  drawPractice()
+  focusPractice(1)
+ end
+end
+local function selectDrill(drill)
+ if drill=='pass' and not profile.training.sweep and not profile.training.exempt then
+  practiceFeedback.Text='Mateo: Let’s earn your first stripe with the sweep drill.'
+  return
+ end
+ practiceDrill=drill
+ practiceFeedback.Text='Mateo: Take your time and look for the opportunity.'
+ drawPractice()
+ focusPractice(1)
+end
+local function choosePractice(index)
+ focusPractice(index)
+ request('Practice',index==1 and 'move' or 'wait',{drill=practiceDrill})
+end
+practiceButton.Activated:Connect(function() togglePractice() end)
+closePractice.Activated:Connect(function() togglePractice(false) end)
+practiceTabs[1].Activated:Connect(function() selectDrill('sweep') end)
+practiceTabs[2].Activated:Connect(function() selectDrill('pass') end)
+for i,choice in ipairs(practiceChoices) do choice.Activated:Connect(function() choosePractice(i) end) end
+local function startTraining()
+ toggleNotebook(false)
+ toggleManual(false)
+ if profile and Progression.Stripes(profile)<2 then togglePractice(true)
+ else togglePractice(false); request('Start') end
+end
 local function focus(index)
  if #options==0 then return end
  selected=(index-1)%#options+1
@@ -584,7 +731,7 @@ local function drawActions(packet)
  focus(1)
 end
 back.Activated:Connect(function() request('Town') end)
-train.Activated:Connect(function() toggleNotebook(false); request('Start') end)
+train.Activated:Connect(startTraining)
 local function confirmCreate()
  if createStep<3 then setCreateStep(createStep+1); return end
  if pending then return end
@@ -607,7 +754,7 @@ Prompts.PromptTriggered:Connect(function(prompt,who)
  if who and who~=player then return end
  if mode~='Town' or loadState~='Ready' then return end
  if creating then return end
- if prompt.Parent and prompt.Parent.Parent and prompt.Parent.Parent.Name=='Academy' then request('Start')
+ if prompt.Parent and prompt.Parent.Parent and prompt.Parent.Parent.Name=='Academy' then startTraining()
  else townMessage.Text=prompt.ObjectText end
 end)
 local function renderMatch(packet)
@@ -635,7 +782,7 @@ local function playExchange(previous,packet)
  busy=true
  local now=os.clock()
  local actions=state.lastActions
- for actor=1,2 do World.PlayBeat(rigs[actor],actions[actor],0.7,now) end
+ World.PlayExchange(rigs,previous,state,0.7,now)
  log.Text=string.format('YOU: %s   vs   MATEO: %s',string.upper(Combat.Label(previous,actions[1])),string.upper(Combat.Label(previous,actions[2])))
  for _,b in ipairs(buttons) do b:Destroy() end
  table.clear(buttons); table.clear(strokes); options={}
@@ -695,9 +842,10 @@ remote.OnClientEvent:Connect(function(packet)
  if creating and packet.message then createError.Text=packet.message end
  saveStatus.Text=packet.saveIssue or (packet.studio and 'STUDIO: progress resets when the test ends.' or '')
  saveStatus.Visible=saveStatus.Text~=''
- if fighting or creating or loading.Visible then book.Visible=false; skillPanel.Visible=false
+ if fighting or creating or loading.Visible then book.Visible=false; skillPanel.Visible=false; manualPanel.Visible=false; practicePanel.Visible=false
  elseif book.Visible then drawNotebook()
- elseif skillPanel.Visible then drawSkills() end
+ elseif skillPanel.Visible then drawSkills()
+ elseif practicePanel.Visible then drawPractice() end
  if profile then
   local background=Combat.BackgroundById[profile.background]
   local fighterType=Combat.TypeById[profile.type or '']
@@ -734,6 +882,8 @@ remote.OnClientEvent:Connect(function(packet)
   if packet.message then
    townMessage.Text=packet.message
    if skillPanel.Visible then skillNotice.Text=packet.message end
+   if manualPanel.Visible then manualFeedback.Text=packet.message end
+   if practicePanel.Visible then practiceFeedback.Text=packet.message end
   end
  end
  gui:SetAttribute('Mode',mode)
@@ -746,6 +896,32 @@ local function battleInput(_,inputState,input)
    (input.KeyCode==Enum.KeyCode.ButtonB or input.KeyCode==Enum.KeyCode.Escape
     or input.KeyCode==Enum.KeyCode.ButtonA or input.KeyCode==Enum.KeyCode.Return) then
    finishPromotion()
+  end
+  return Enum.ContextActionResult.Sink
+ end
+ if practicePanel.Visible then
+  if inputState==Enum.UserInputState.Begin then
+   local key=input.KeyCode
+   if key==Enum.KeyCode.ButtonB or key==Enum.KeyCode.Escape or key==Enum.KeyCode.Backspace then togglePractice(false)
+   elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focusPractice(practiceSelected+1)
+   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focusPractice(practiceSelected-1)
+   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then choosePractice(practiceSelected)
+   elseif key==Enum.KeyCode.One then choosePractice(1)
+   elseif key==Enum.KeyCode.Two then choosePractice(2)
+   elseif key==Enum.KeyCode.Three or key==Enum.KeyCode.ButtonL1 then selectDrill('sweep')
+   elseif key==Enum.KeyCode.Four or key==Enum.KeyCode.ButtonR1 then selectDrill('pass') end
+  end
+  return Enum.ContextActionResult.Sink
+ end
+ if manualPanel.Visible then
+  if inputState==Enum.UserInputState.Begin then
+   local key=input.KeyCode
+   if key==Enum.KeyCode.ButtonB or key==Enum.KeyCode.Escape or key==Enum.KeyCode.Backspace then toggleManual(false)
+   elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focusManual(manualSelected+1)
+   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focusManual(manualSelected-1)
+   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then chooseManual(manualSelected)
+   elseif key==Enum.KeyCode.One then chooseManual(1)
+   elseif key==Enum.KeyCode.Two then chooseManual(2) end
   end
   return Enum.ContextActionResult.Sink
  end
@@ -796,12 +972,22 @@ local function battleInput(_,inputState,input)
  end
  return Enum.ContextActionResult.Sink
 end
-ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Escape,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
+ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.ButtonL1,Enum.KeyCode.ButtonR1,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Escape,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
 Input.InputBegan:Connect(function(input,processed)
  if processed or mode~='Town' or creating or loadState~='Ready' then return end
- if input.KeyCode==Enum.KeyCode.T then toggleNotebook(false); request('Start')
+ if practicePanel.Visible then
+  if input.KeyCode==Enum.KeyCode.P then togglePractice(false) end
+  return
+ end
+ if manualPanel.Visible then
+  if input.KeyCode==Enum.KeyCode.M or input.KeyCode==Enum.KeyCode.ButtonR2 then toggleManual(false) end
+  return
+ end
+ if input.KeyCode==Enum.KeyCode.T then startTraining()
  elseif input.KeyCode==Enum.KeyCode.N or input.KeyCode==Enum.KeyCode.ButtonY then toggleNotebook()
- elseif input.KeyCode==Enum.KeyCode.K or input.KeyCode==Enum.KeyCode.ButtonR1 then toggleSkills() end
+ elseif input.KeyCode==Enum.KeyCode.K or input.KeyCode==Enum.KeyCode.ButtonR1 then toggleSkills()
+ elseif input.KeyCode==Enum.KeyCode.M or input.KeyCode==Enum.KeyCode.ButtonR2 then toggleManual()
+ elseif input.KeyCode==Enum.KeyCode.P or input.KeyCode==Enum.KeyCode.ButtonL1 then togglePractice() end
 end)
 local lastMode
 RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+1,function(dt)
@@ -824,10 +1010,13 @@ RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+
   local zoom=math.max(1,1.2/aspect)*math.clamp(viewport.Y*0.45/band,1,2.5)
   local center=(rigs[1].root.Position+rigs[2].root.Position)/2
   local focus=Vector3.new(center.X*0.5+World.Arena.X*0.5,World.Arena.Y+1.6,center.Z*0.5+World.Arena.Z*0.5)
+  local paired=rigs[1].pose=='HalfBottom' or rigs[1].pose=='HalfTop' or rigs[1].pose=='OpenBottom' or rigs[1].pose=='OpenTop'
+  local closeUp=paired and math.clamp((band/viewport.Y-0.15)/0.1,0,1) or 0
+  local view=Vector3.new(6,11,22):Lerp(Vector3.new(3,12,16),closeUp)
   local drift=Vector3.new(math.sin(now*0.25)*1.5,0,0)
   local half=viewport.Y/2
   local tilt=math.atan(((top+bottom)/2-half)/half*math.tan(math.rad(camera.FieldOfView/2)))
-  goal=CFrame.lookAt(focus+Vector3.new(6,11,22)*zoom+drift,focus)*CFrame.Angles(tilt,0,0)
+  goal=CFrame.lookAt(focus+view*zoom+drift,focus)*CFrame.Angles(tilt,0,0)
  else
   local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target=root and Vector3.new(math.clamp(root.Position.X,-25,25),0,math.clamp(root.Position.Z,-22,24)) or Vector3.new(0,0,5)

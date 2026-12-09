@@ -179,6 +179,32 @@ return function()
   and Progression.CanUseAction(spendProfile.ranks,'kneecut'),'Skill spending unlocks the selected branch')
  assert(not Progression.Spend(spendProfile,'Unknown') and not Progression.Spend(spendProfile,'Guard'),
   'Invalid branches and unaffordable ranks are rejected')
+ local beginnerCareer=Progression.New(3)
+ assert(Progression.Stripes(beginnerCareer)==0,'New fighters need two stripes before sparring')
+ local learned,changed=Progression.PracticeGuard(beginnerCareer,'pass','move')
+ assert(not learned and not changed and Progression.Stripes(beginnerCareer)==0,'The second drill cannot be skipped ahead')
+ learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','wait')
+ assert(not learned and not changed and Progression.Stripes(beginnerCareer)==0,'A wrong choice does not award a stripe')
+ assert(not Progression.PracticeGuard(beginnerCareer,'sweep','invalid'),'Invalid answers are rejected')
+ learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','move')
+ assert(learned and changed and Progression.Stripes(beginnerCareer)==1,'The sweep drill awards one stripe')
+ learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','move')
+ assert(learned and not changed and Progression.Stripes(beginnerCareer)==1,'Repeating a drill cannot award another stripe')
+ learned,changed=Progression.PracticeGuard(beginnerCareer,'pass','move')
+ assert(learned and changed and Progression.Stripes(beginnerCareer)==2,'The pass drill unlocks sparring')
+ local newRecord=table.clone(upgradedRecord)
+ newRecord.training={}
+ local savedDrills=Save.MergeProgress(newRecord,'a',beginnerCareer,notebook)
+ local loadedDrills=Save.Read(savedDrills)
+ assert(loadedDrills and Progression.Stripes(loadedDrills)==2,'Drill completion persists across reloads')
+ local staleCareer=Progression.New(3)
+ local mergedDrills=Save.MergeProgress(savedDrills,'a',staleCareer,notebook)
+ assert(Progression.Stripes(Save.Read(mergedDrills))==2,'Stale saves cannot erase earned stripes')
+ assert(Progression.Stripes(Save.Read(record))==2 and Progression.Stripes(Save.Read(upgradedRecord))==2,
+  'Existing version 1 and 2 fighters retain access to sparring')
+ local invalidTraining=table.clone(newRecord)
+ invalidTraining.training={pass=true}
+ assert(not Save.Read(invalidTraining),'A second stripe without the first is invalid')
  local whiteCap=Progression.New(1)
  whiteCap.ranks.Takedowns=2
  assert(not Progression.Spend(whiteCap,'Takedowns') and Progression.SkillCap('Blue')==3,
@@ -191,6 +217,64 @@ return function()
  local trained=Combat.New(nil,nil,{{Takedowns=1},{}})
  assert(not hasAction(Combat.Options(untrained,1),'takedown')
   and hasAction(Combat.Options(trained,1),'takedown'),'Combat only offers techniques unlocked by the fighter')
+ for _,top in ipairs({1,2}) do
+  for _,position in ipairs({'Open Guard','Half Guard'}) do
+   local beginner=Combat.New(nil,nil,{{},{}})
+   beginner.position,beginner.top=position,top
+   assert(hasAction(Combat.Options(beginner,top),'pass')
+    and hasAction(Combat.Options(beginner,3-top),'sweep'),
+    'Both fighters can use basic passing and sweeping from ' .. position)
+   assert(not hasAction(Combat.Options(beginner,top),'kneecut'),
+    'The knee cut still requires the Passing skill')
+  end
+  local half=Combat.New(nil,nil,{{},{}})
+  half.position,half.top='Half Guard',top
+  exchange(half,top==1 and 'pass' or 'rest',top==2 and 'pass' or 'rest')
+  assert(half.position=='Side Control' and half.top==top and half.score[top]==3,
+   'A successful basic half-guard pass reaches side control for three points')
+  local blocked=Combat.New(nil,nil,{{},{}})
+  blocked.position,blocked.top='Half Guard',top
+  exchange(blocked,top==1 and 'pass' or 'rest',top==2 and 'pass' or 'rest',never)
+  assert(blocked.position=='Half Guard' and blocked.score[top]==0,
+   'A defended basic pass does not advance or score')
+ end
+ local closed=Combat.New(nil,nil,{{},{}})
+ closed.position,closed.top='Closed Guard',2
+ assert(not hasAction(Combat.Options(closed,1),'hipbump'),'The hip bump still requires the Guard skill')
+ local student=Progression.New(3)
+ local correct,changed=Progression.PracticeTakedown(student,'rush')
+ assert(not correct and not changed and not student.manual.takedown and not student.ranks.Takedowns,
+  'An incorrect manual answer gives feedback without unlocking the takedown')
+ assert(not Progression.PracticeTakedown(student,'invalid') and not student.manual.takedown,
+  'Unknown manual answers cannot complete the lesson')
+ correct,changed=Progression.PracticeTakedown(student,'handfight')
+ assert(correct and changed and student.manual.takedown and student.ranks.Takedowns==1 and student.skillPoints==3,
+  'Completing the lesson unlocks the takedown without spending a point')
+ local lessonMatch=Combat.New(nil,nil,{student.ranks,{}})
+ assert(hasAction(Combat.Options(lessonMatch,1),'takedown'),'The lesson unlocks the actual match option')
+ correct,changed=Progression.PracticeTakedown(student,'handfight')
+ assert(correct and not changed and student.ranks.Takedowns==1 and student.skillPoints==3,
+  'Replaying the lesson cannot grant another rank or point')
+ local veteran=Progression.New(2)
+ veteran.ranks.Takedowns=2
+ correct,changed=Progression.PracticeTakedown(veteran,'handfight')
+ assert(correct and changed and veteran.ranks.Takedowns==2 and veteran.skillPoints==2,
+  'The lesson preserves already-trained fighters')
+ local saved=Save.MergeProgress(record,'a',student,notebook)
+ local restored=Save.Read(saved)
+ assert(restored and restored.manual.takedown and restored.ranks.Takedowns==1,
+  'Lesson completion and its unlock survive saving and loading')
+ local legacyV2=table.clone(upgradedRecord)
+ legacyV2.manual=nil
+ local legacyProfile=Save.Read(legacyV2)
+ assert(legacyProfile and not legacyProfile.manual.takedown,'Existing version 2 saves load without manual data')
+ local invalidManual=table.clone(legacyV2)
+ invalidManual.manual={takedown='yes'}
+ assert(not Save.Read(invalidManual),'Malformed manual progress is rejected')
+ local mergedManual=Save.MergeProgress(saved,'a',legacyProfile,notebook)
+ local mergedProfile=Save.Read(mergedManual)
+ assert(mergedProfile.manual.takedown and mergedProfile.ranks.Takedowns==1,
+  'A stale progress snapshot cannot erase a completed lesson or its unlock')
  for _,spot in ipairs({{'Standing',0},{'Closed Guard',1},{'Closed Guard',2},{'Open Guard',1},
   {'Open Guard',2},{'Half Guard',1},{'Half Guard',2},{'Side Control',1},{'Side Control',2},
   {'Mount',1},{'Mount',2},{'Back Control',1},{'Back Control',2}}) do

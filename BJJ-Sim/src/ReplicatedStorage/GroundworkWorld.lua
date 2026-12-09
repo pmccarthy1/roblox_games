@@ -130,12 +130,16 @@ function World.Fighter(parent, name, color, look)
   Head={Vector3.new(1.6, 1.55, 1.4), skin},
   Hair={Vector3.new(1.65, 0.55, 1.43), Color3.fromRGB(70, 58, 65)},
   Shorts={Vector3.new(1.7, 0.65, 0.95), C.ink},
-  LeftArm={Vector3.new(0.5, 1.3, 0.5), color}, RightArm={Vector3.new(0.5, 1.3, 0.5), color},
-  LeftHand={Vector3.new(0.52, 0.5, 0.52), skin}, RightHand={Vector3.new(0.52, 0.5, 0.52), skin},
-  LeftLeg={Vector3.new(0.65, 1.3, 0.7), skin}, RightLeg={Vector3.new(0.65, 1.3, 0.7), skin},
   LeftEye={Vector3.new(0.15, 0.23, 0.08), C.ink}, RightEye={Vector3.new(0.15, 0.23, 0.08), C.ink},
   Mouth={Vector3.new(0.3, 0.08, 0.08), C.ink}, Patch={Vector3.new(0.55, 0.3, 0.08), C.cream},
  }
+ for _, side in ipairs({'Left','Right'}) do
+  shapes[side .. 'Arm'] = {Vector3.new(0.5, 0.7, 0.5), color}
+  shapes[side .. 'Forearm'] = {Vector3.new(0.47, 0.66, 0.47), skin}
+  shapes[side .. 'Hand'] = {Vector3.new(0.52, 0.5, 0.52), skin}
+  shapes[side .. 'Leg'] = {Vector3.new(0.65, 0.7, 0.7), skin}
+  shapes[side .. 'Shin'] = {Vector3.new(0.56, 0.69, 0.6), skin}
+ end
  for key, definition in pairs(shapes) do
   local p = block(model, key, definition[1], CFrame.new(), definition[2], false)
   if key == 'Head' then p.Shape = Enum.PartType.Ball end
@@ -147,8 +151,11 @@ end
 
 function World.StyleFighter(model, look)
  local skin, gear = Appearance.Colors(look)
- for _, name in ipairs({'Head','LeftHand','RightHand','LeftLeg','RightLeg'}) do model[name].Color = skin end
- for _, name in ipairs({'Torso','LeftArm','RightArm'}) do model[name].Color = gear end
+ model.Head.Color, model.Torso.Color = skin, gear
+ for _, side in ipairs({'Left','Right'}) do
+  model[side .. 'Arm'].Color = gear
+  for _, limb in ipairs({'Hand','Forearm','Leg','Shin'}) do model[side .. limb].Color = skin end
+ end
  model:SetAttribute('HairOffset', Appearance.Hair(model.Hair, look))
 end
 
@@ -177,17 +184,53 @@ function World.StyleTown(character, profile)
 end
 
 -- Pose angles are degrees. Pitch: + swings limbs forward / leans torso back. Roll: + splays limbs outward.
-local KEYS = {'ty','tz','tp','tr','hp','alp','arp','alr','arr','llp','lrp','llr','lrr'}
+local BODY_KEYS = {'tx','ty','tz','tp','tw','tr','hp'}
+local SIDES = {
+ {'Left', -1, {'alp','alr','elp','elr'}, {'llp','llr','klp','klr'}},
+ {'Right', 1, {'arp','arr','erp','err'}, {'lrp','lrr','krp','krr'}},
+}
+local KEYS = table.clone(BODY_KEYS)
+local MIRROR_KEYS = {}
+for limb = 3, 4 do
+ for i, left in ipairs(SIDES[1][limb]) do
+  local right = SIDES[2][limb][i]
+  table.insert(KEYS, left)
+  table.insert(KEYS, right)
+  MIRROR_KEYS[left], MIRROR_KEYS[right] = right, left
+ end
+end
+local MIRROR_SIGN = {tx=true, tw=true, tr=true}
 World.Poses = {
  Standing={ty=2.35,tz=0,tp=-8,tr=0,hp=5,alp=55,arp=65,alr=10,arr=10,llp=14,lrp=-12,llr=8,lrr=8},
  Stance={ty=2.2,tz=0,tp=-18,tr=0,hp=12,alp=62,arp=58,alr=12,arr=12,llp=18,lrp=-18,llr=14,lrr=14},
  Seated={ty=1.25,tz=0.25,tp=28,tr=0,hp=-15,alp=55,arp=40,alr=12,arr=12,llp=70,lrp=95,llr=12,lrr=12},
- Guard={ty=0.62,tz=0.95,tp=78,tr=0,hp=-45,alp=95,arp=110,alr=15,arr=15,llp=55,lrp=22,llr=10,lrr=-5},
+ Guard={ty=0.64,tz=0.52,tp=79,hp=-45,alp=70,arp=70,alr=-15,arr=-15,elp=-46,erp=-46,
+  llp=51,lrp=51,llr=9,lrr=9,klp=-42,krp=3,klr=-75,krr=-70},
  Flat={ty=0.55,tz=0.95,tp=86,tr=0,hp=-40,alp=85,arp=100,alr=18,arr=18,llp=6,lrp=14,llr=10,lrr=10},
- Kneeling={ty=1.55,tz=0,tp=-30,tr=0,hp=20,alp=90,arp=85,alr=8,arr=8,llp=-45,lrp=-50,llr=10,lrr=10},
+ Kneeling={ty=1.53,tz=0.51,tp=-28,hp=20,alp=61,arp=61,alr=-12,arr=-12,elp=22,erp=22,elr=-12,err=-12,
+  llp=111,lrp=111,llr=34,lrr=34,klp=-158,krp=-158,klr=24,krr=24},
  Pin={ty=1.25,tz=0,tp=-62,tr=0,hp=45,alp=95,arp=85,alr=20,arr=20,llp=-12,lrp=-12,llr=14,lrr=14},
  Mount={ty=2.0,tz=0,tp=-8,tr=0,hp=10,alp=55,arp=60,alr=8,arr=8,llp=-60,lrp=-60,llr=35,lrr=35},
 }
+
+-- Only half guard crosses a shin over the near knee. Open guard leaves room for a posted foot.
+local halfBottom={ty=0.74,tz=0.51,tp=80,tw=19,hp=-43,
+ alp=36,alr=10,elp=-1,elr=-45,arp=3,arr=28,erp=54,err=-30,
+ llp=13,llr=33,klp=-153,klr=-45,lrp=55,lrr=53,krp=-126,krr=-47}
+local halfTop={tx=0.5,ty=1.39,tz=0.42,tp=-65,hp=40,
+ alp=97,alr=1,elp=15,elr=-17,arp=78,arr=18,erp=22,err=-43,
+ llp=83,llr=37,klp=-97,klr=-4,lrp=81,lrr=24,krp=-79,krr=30}
+local openBottom, openTop = table.clone(halfBottom), table.clone(halfTop)
+openBottom.llp, openBottom.llr, openBottom.klp, openBottom.klr = 64, 23, -54, -5
+openBottom.lrp, openBottom.lrr, openBottom.krp, openBottom.krr = 12, 75, -104, -29
+openTop.llp, openTop.llr, openTop.klp, openTop.klr = 115, 63, -74, 0
+World.Poses.HalfBottom, World.Poses.HalfTop = halfBottom, halfTop
+World.Poses.OpenBottom, World.Poses.OpenTop = openBottom, openTop
+-- Each arm keyframe is shoulder pitch/roll followed by elbow pitch/roll.
+local bottomHook = {side=2, reach={0,-11,32,13}, hold={13,-10,58,8}, yield={12,56,42,-49}, blocked={-14,3,95,-14}}
+local topHook = {side=1, reach={92,19,35,8}, hold={89,21,55,-6}, yield={167,56,-64,-24}, blocked={93,25,47,-15}}
+local HOOKS = {HalfBottom=bottomHook, HalfTop=topHook, OpenBottom=bottomHook, OpenTop=topHook}
+local CONTACT = {Guard=true, Kneeling=true, HalfBottom=true, HalfTop=true, OpenBottom=true, OpenTop=true}
 
 local function envelope(u) return math.sin(math.pi * math.clamp(u, 0, 1)) end
 local function shake(u, speed) return math.sin(u * math.pi * speed) end
@@ -221,10 +264,17 @@ World.Beats = {
  cheer=function(u) local e=envelope(u) return {alp=140*e, arp=140*e, ty=0.35*math.abs(shake(u,4))*e}, Vector3.new() end,
 }
 
-local function copy(pose)
+local function copy(pose, mirror)
  local out = {}
- for _, k in ipairs(KEYS) do out[k] = pose[k] or 0 end
+ for _, k in ipairs(KEYS) do
+  local value = pose[k] or 0
+  out[mirror and MIRROR_KEYS[k] or k] = mirror and MIRROR_SIGN[k] and -value or value
+ end
  return out
+end
+
+local function hookKeys(hook, mirror)
+ return SIDES[mirror and 3 - hook.side or hook.side][3]
 end
 
 function World.Rig(model, seed)
@@ -236,35 +286,80 @@ function World.Rig(model, seed)
  return rig
 end
 
-function World.SetPose(rig, pose, rootCF, instant)
+function World.SetPose(rig, pose, rootCF, instant, mirror, grip)
  rig.pose = pose
- rig.target = copy(World.Poses[pose])
+ rig.mirror = mirror
+ rig.target = copy(World.Poses[pose], mirror)
+ if grip then
+  local hook = HOOKS[pose]
+  for i, key in ipairs(hookKeys(hook, mirror)) do rig.target[key] = hook[grip][i] end
+ end
  rig.rootTarget = rootCF
  if instant then
   rig.cur, rig.root = copy(rig.target), rootCF
   table.clear(rig.beats)
+  rig.hookMotion = nil
  end
  rig.model:SetAttribute('Pose', pose)
 end
 
-function World.PlayBeat(rig, name, duration, now)
- if World.Beats[name] then table.insert(rig.beats, {fn=World.Beats[name], start=now, duration=duration or 0.6}) end
+function World.PlayBeat(rig, name, duration, now, effort)
+ if World.Beats[name] then
+  table.insert(rig.beats, {fn=World.Beats[name], start=now, duration=duration or 0.6, effort=effort or 1, mirror=rig.mirror})
+ end
+end
+
+function World.PlayExchange(rigs, previous, state, duration, now)
+ local actions = state.lastActions
+ local winner = 0
+ if state.underhook ~= previous.underhook then winner = state.underhook end
+ if state.position == 'Back Control' and previous.position ~= 'Back Control'
+  and (actions[state.top] == 'underhook' or previous.underhook == state.top) then winner = state.top end
+ for actor, rig in ipairs(rigs) do
+  local hook = HOOKS[rig.pose]
+  local action = actions[actor]
+  if action ~= 'underhook' or not hook then
+   World.PlayBeat(rig, action, duration, now, CONTACT[rig.pose] and 0.4 or 1)
+  end
+  if hook and (winner ~= 0 or action == 'underhook') then
+   local keys, start, finish = hookKeys(hook, rig.mirror), {}, {}
+   for i, key in ipairs(keys) do start[i], finish[i] = rig.cur[key], rig.target[key] end
+   local reach = hook.blocked
+   if winner == actor then
+    reach, finish = previous.underhook == actor and hook.hold or hook.reach, hook.hold
+   elseif winner ~= 0 then
+    reach, finish = hook.yield, hook.yield
+   elseif state.underhook ~= previous.underhook then
+    local neutral = World.Poses[rig.pose]
+    for i, key in ipairs(keys) do finish[i] = neutral[rig.mirror and MIRROR_KEYS[key] or key] or 0 end
+   end
+   rig.hookMotion = {keys=keys, from=start, start=now, duration=duration,
+    reach=reach, finish=finish}
+  end
+ end
 end
 
 local rad = math.rad
+local function joint(p, keys, side, index)
+ return CFrame.Angles(rad(p[keys[index]]), 0, side * rad(p[keys[index + 1]]))
+end
+
 local function solve(rig, p, rootCF, out)
- local torso = rootCF * CFrame.new(0, p.ty, p.tz) * CFrame.Angles(rad(p.tp), 0, rad(p.tr))
+ local torso = rootCF * CFrame.new(p.tx, p.ty, p.tz) * CFrame.Angles(rad(p.tp), 0, rad(p.tr)) * CFrame.Angles(0, rad(p.tw), 0)
  local head = torso * CFrame.new(0, 1.5, 0) * CFrame.Angles(rad(p.hp), 0, 0)
  out.Torso, out.Head, out.Shorts = torso, head, torso * CFrame.new(0, -1, 0)
  out.Hair = head * (rig.model:GetAttribute('HairOffset') or CFrame.new(0, 0.62, 0.03))
  out.LeftEye, out.RightEye = head * CFrame.new(-0.3, 0.07, -0.65), head * CFrame.new(0.3, 0.07, -0.65)
  out.Mouth, out.Patch = head * CFrame.new(0, -0.28, -0.69), torso * CFrame.new(0.35, 0.25, -0.45)
- for _, side in ipairs({{'Left', -1, 'alp', 'alr', 'llp', 'llr'}, {'Right', 1, 'arp', 'arr', 'lrp', 'lrr'}}) do
-  local name, x = side[1], side[2]
-  local shoulder = torso * CFrame.new(x * 1.08, 0.6, 0) * CFrame.Angles(rad(p[side[3]]), 0, x * rad(p[side[4]]))
-  out[name .. 'Arm'], out[name .. 'Hand'] = shoulder * CFrame.new(0, -0.6, 0), shoulder * CFrame.new(0, -1.35, 0)
-  local hip = torso * CFrame.new(x * 0.45, -1.1, 0) * CFrame.Angles(rad(p[side[5]]), 0, x * rad(p[side[6]]))
-  out[name .. 'Leg'] = hip * CFrame.new(0, -0.65, 0)
+ for _, side in ipairs(SIDES) do
+  local name, x, arm, leg = side[1], side[2], side[3], side[4]
+  local shoulder = torso * CFrame.new(x * 1.08, 0.6, 0) * joint(p, arm, x, 1)
+  local elbow = shoulder * CFrame.new(0, -0.65, 0) * joint(p, arm, x, 3)
+  out[name .. 'Arm'], out[name .. 'Forearm'] = shoulder * CFrame.new(0, -0.325, 0), elbow * CFrame.new(0, -0.3, 0)
+  out[name .. 'Hand'] = elbow * CFrame.new(0, -0.7, 0)
+  local hip = torso * CFrame.new(x * 0.45, -1.1, 0) * joint(p, leg, x, 1)
+  local knee = hip * CFrame.new(0, -0.65, 0) * joint(p, leg, x, 3)
+  out[name .. 'Leg'], out[name .. 'Shin'] = hip * CFrame.new(0, -0.325, 0), knee * CFrame.new(0, -0.325, 0)
  end
 end
 
@@ -276,7 +371,7 @@ function World.PosePreview(model)
 end
 
 local UPRIGHT = {Standing=true, Stance=true}
-local ON_BACK = {Guard=true, Flat=true, Seated=true}
+local ON_BACK = {Flat=true, Seated=true}
 local pose, solved = {}, {}
 -- Advances every rig one frame: eases toward targets, then layers idle motion, walking, and beats.
 function World.Step(rigs, dt, now)
@@ -290,7 +385,8 @@ function World.Step(rigs, dt, now)
   local travel = (rig.rootTarget.Position - rig.root.Position).Magnitude
   rig.root = rig.root:Lerp(rig.rootTarget, alpha)
   local t, offset = now + rig.seed, Vector3.new()
-  pose.ty += math.sin(t * 2.4) * 0.035
+  local contact = CONTACT[rig.pose]
+  pose.ty += math.sin(t * 2.4) * (contact and 0.015 or 0.035)
   if UPRIGHT[rig.pose] then
    pose.ty += math.abs(math.sin(t * 3.1)) * 0.06
    pose.alp += math.sin(t * 3) * 9
@@ -312,9 +408,26 @@ function World.Step(rigs, dt, now)
    if u >= 1 then table.remove(rig.beats, i)
    elseif u >= 0 then
     local delta, move = beat.fn(u)
-    for k, v in pairs(delta) do pose[k] += v end
-    offset += move
+    for k, v in pairs(delta) do
+     local key = beat.mirror and MIRROR_KEYS[k] or k
+     pose[key] += (beat.mirror and MIRROR_SIGN[k] and -v or v) * beat.effort
+    end
+    if beat.mirror then move = Vector3.new(-move.X, move.Y, move.Z) end
+    offset += move * beat.effort
    end
+  end
+  local motion = rig.hookMotion
+  if motion then
+   local u = math.clamp((now - motion.start) / motion.duration, 0, 1)
+   local first = u < 0.45
+   local a, b = first and motion.from or motion.reach, first and motion.reach or motion.finish
+   local blend = first and u / 0.45 or (u - 0.45) / 0.55
+   blend = blend * blend * (3 - 2 * blend)
+   for i, key in ipairs(motion.keys) do
+    rig.cur[key] = a[i] + (b[i] - a[i]) * blend
+    pose[key] = rig.cur[key]
+   end
+   if u == 1 then rig.hookMotion = nil end
   end
   solve(rig, pose, rig.root * CFrame.new(offset), solved)
   for _, part in ipairs(rig.parts) do
@@ -327,7 +440,7 @@ function World.Step(rigs, dt, now)
  workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
--- Returns {pose, root CFrame} for the player (1) and rival (2) for a match state.
+-- Returns {pose, root CFrame, mirror?, grip?} for the player (1) and rival (2).
 function World.Layout(state)
  local floor = World.Arena + Vector3.new(0, 0.9, 0)
  local function facing(from, to) return CFrame.lookAt(from, Vector3.new(to.X, from.Y, to.Z)) end
@@ -340,25 +453,20 @@ function World.Layout(state)
  local bottomActor = 3 - state.top
  local dir = bottomActor == 1 and -1 or 1
  local layout = {}
- local bottomPose, topPose, bottomRoot, topRoot
+ local bottomPose, topPose, bottomRoot, topRoot, mirror
  if state.position == 'Back Control' then
   local s = state.top == 1 and 1 or -1
   local ahead = floor + Vector3.new(s * 6, 0, 0)
   layout[state.top] = {'Seated', facing(floor + Vector3.new(-s * 0.7, 0, 0), ahead)}
   layout[bottomActor] = {'Seated', facing(floor + Vector3.new(s * 0.4, -0.05, 0), ahead)}
   return layout
- elseif state.position == 'Closed Guard' then
-  bottomPose, topPose = 'Guard', 'Kneeling'
-  bottomRoot = facing(floor + Vector3.new(dir * 1.0, 0, 0), floor)
-  topRoot = facing(floor + Vector3.new(-dir * 1.0, 0, 0), floor)
- elseif state.position == 'Open Guard' then
-  bottomPose, topPose = 'Seated', 'Stance'
-  bottomRoot = facing(floor + Vector3.new(dir * 1.9, 0, 0), floor)
-  topRoot = facing(floor + Vector3.new(-dir * 1.9, 0, 0), floor)
- elseif state.position == 'Half Guard' then
-  bottomPose, topPose = 'Guard', 'Kneeling'
-  bottomRoot = facing(floor + Vector3.new(dir * 1.3, 0, 0), floor)
-  topRoot = facing(floor + Vector3.new(-dir * 1.3, 0, 0), floor)
+ elseif state.position == 'Closed Guard' or state.position == 'Open Guard' or state.position == 'Half Guard' then
+  if state.position == 'Closed Guard' then bottomPose, topPose = 'Guard', 'Kneeling'
+  elseif state.position == 'Open Guard' then bottomPose, topPose = 'OpenBottom', 'OpenTop'
+  else bottomPose, topPose = 'HalfBottom', 'HalfTop' end
+  bottomRoot = facing(floor, floor + Vector3.new(-dir, 0, 0))
+  topRoot = facing(floor, floor + Vector3.new(dir, 0, 0))
+  mirror = bottomActor == 2
  else
   bottomPose = 'Flat'
   bottomRoot = facing(floor + Vector3.new(-dir * 0.6, 0, 0), floor + Vector3.new(-dir * 3, 0, 0))
@@ -373,13 +481,18 @@ function World.Layout(state)
    topRoot = facing(hips.Position, hips.Position + bottomRoot.LookVector * -1)
   end
  end
- layout[bottomActor] = {bottomPose, bottomRoot}
- layout[state.top] = {topPose, topRoot}
+ local hook = HOOKS[bottomPose] and state.underhook
+ layout[bottomActor] = {bottomPose, bottomRoot, mirror=mirror,
+  grip=hook == bottomActor and 'hold' or (hook == state.top and 'yield' or nil)}
+ layout[state.top] = {topPose, topRoot, mirror=mirror,
+  grip=hook == state.top and 'hold' or (hook == bottomActor and 'yield' or nil)}
  return layout
 end
 
 function World.ShowPosition(rigs, state, instant)
- for actor, entry in ipairs(World.Layout(state)) do World.SetPose(rigs[actor], entry[1], entry[2], instant) end
+ for actor, entry in ipairs(World.Layout(state)) do
+  World.SetPose(rigs[actor], entry[1], entry[2], instant, entry.mirror, entry.grip)
+ end
 end
 
 return World

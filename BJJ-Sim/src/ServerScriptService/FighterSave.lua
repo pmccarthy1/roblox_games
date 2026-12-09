@@ -29,6 +29,7 @@ function Save.Read(data)
  local progression
  if data.version==1 then
   progression=Progression.New(3+(background.skillPoints or 0))
+  progression.training.exempt=true
  else
   progression=Progression.Validate(data)
   if not progression then return nil end
@@ -39,12 +40,14 @@ function Save.Read(data)
  end
  return {background=background.id,type=fighterType.id,look=look,name=name,
   attributes=table.clone(background.attributes),xp=progression.xp,level=progression.level,belt=progression.belt,
-  skillPoints=progression.skillPoints,ranks=progression.ranks},notebook
+  skillPoints=progression.skillPoints,ranks=progression.ranks,manual=progression.manual,
+  training=progression.training},notebook
 end
 
 function Save.MergeProgress(current,id,profile,notebook)
- local _,merged=Save.Read(current)
- if not merged or current.id~=id or not Progression.Validate(profile) then return nil end
+ local existing,merged=Save.Read(current)
+ local progression=Progression.Validate(profile)
+ if not merged or current.id~=id or not progression then return nil end
  for _,lesson in ipairs(notebook) do
   if Combat.LessonById[lesson] and not table.find(merged,lesson) then table.insert(merged,lesson) end
  end
@@ -55,6 +58,11 @@ function Save.MergeProgress(current,id,profile,notebook)
  updated.belt=profile.belt
  updated.skillPoints=profile.skillPoints
  updated.ranks=table.clone(profile.ranks)
+ updated.manual=table.clone(existing.manual)
+ for id,completed in pairs(progression.manual) do updated.manual[id]=completed end
+ if updated.manual.takedown then updated.ranks.Takedowns=math.max(updated.ranks.Takedowns or 0,1) end
+ updated.training=table.clone(existing.training)
+ for id,completed in pairs(progression.training) do updated.training[id]=completed end
  updated.notebook=merged
  return updated
 end

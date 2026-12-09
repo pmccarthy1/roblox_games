@@ -28,6 +28,9 @@ Combat.Actions = {
 }
 
 local OVERRIDES = {
+ ['Half Guard']={
+  pass={label='Free trapped leg', detail='Work your leg free and pass to side control for 3.'},
+ },
  ['Back Control']={
   control={label='Seatbelt control', detail='Lock the seatbelt and hooks. Builds control for the choke.'},
   attack={label='Rear choke setup', detail='Needs 12 control. Threaten the choke, then finish before it is defended.'},
@@ -110,7 +113,7 @@ local function keysFor(state, actor)
  if state.top == actor then
   if p == 'Closed Guard' then return {'posture','standopen','rest'}
   elseif p == 'Open Guard' then return {'underhook','kneecut','pass','rest'}
-  elseif p == 'Half Guard' then return {'underhook','kneecut','control','rest'}
+  elseif p == 'Half Guard' then return {'underhook','kneecut','pass','control','rest'}
   elseif p == 'Side Control' then return {'advance','control','attack','rest'}
   else return {'control','attack','rest'} end
  end
@@ -359,9 +362,9 @@ function Combat.Resolve(state, playerAction, rivalAction, random)
     local defense = ba == 'retain' or ba == 'frame' or ba == 'defend'
     if ba == 'granby' and ta == 'pass' then defense = true end
     if won(top, defense and 0.25 or (ba == 'rest' and 0.72 or 0.48), ta) then
-     local nextPosition = ta == 'advance' and 'Mount' or 'Half Guard'
+     local nextPosition = ta == 'advance' and 'Mount' or (oldPosition == 'Half Guard' and 'Side Control' or 'Half Guard')
      setPosition(nextPosition, top)
-     local points = nextPosition == 'Mount' and 4 or 0
+     local points = nextPosition == 'Mount' and 4 or (nextPosition == 'Side Control' and 3 or 0)
      state.score[top] += points
      tell(actorName(top) .. ' advanced to ' .. string.lower(nextPosition) .. (points > 0 and ('. +' .. points .. ' points.') or '.'))
      structural = true
