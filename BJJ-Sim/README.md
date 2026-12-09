@@ -37,12 +37,17 @@ door and press E / controller X, or use the training button / T shortcut.
 Press N / controller Y (or the Notebook button) in town to review the
 lessons you have discovered.
 
-New fighters earn two beginner stripes before their first spar. Open **Practice**
-or press P / controller L1: complete the sweep choice drill, then select and
-complete the passing drill. Choose with 1–2 or D-pad + A; use 3–4 or L1–R1
-to switch drills. Mistakes can be retried, and drills can be replayed. A
-returning fighter whose save predates practice retains access to sparring.
-These are playful concept puzzles, not physical technique instruction.
+New fighters earn two beginner stripes before their first spar. Open **Go to
+Class** or press P / controller L1: first practice standing in closed guard,
+opening it, and entering headquarters. The closed-guard class awards no stripe.
+Then join the sweep class and the toreando class for your two stripes. Mateo
+coaches as you use the match controls to land the lesson move twice. Mateo calls
+out a balance or outside-lane opening, and the highlighted move has better
+odds, not a guaranteed success. Reset with your partner between exchanges and
+retry as needed. Classes can be replayed; they do not grant match XP. Existing
+fighters keep their earned stripes and sparring access and are not required to
+complete the new closed-guard class. These are playful game concepts, not a
+substitute for coached physical practice.
 
 Open **Manual** / press M / controller R2 in town for a short, replayable
 choice puzzle with Mateo about hand fighting and openings. Choose with 1–2,
@@ -56,9 +61,12 @@ implemented in matches.
 
 Open **Skills** / press K in town to spend skill points. Skill branches unlock
 techniques and ranks 2+ improve related moves. From the start, fighters can
-sweep from open or half guard and use a basic pass from open guard to half
-guard or from half guard to side control. The hip bump and knee cut still
-require skill ranks. Finish matches to earn XP; wins,
+sweep from open or half guard, use a toreando outside pass from open guard to
+side control, or free the trapped leg from half guard to side control. Both
+passes score three points. The hip bump and knee cut still require skill ranks.
+From open guard, either fighter on top can also enter
+headquarters without scoring, then work toward a pass. In matches, standing
+and opening closed guard remain a single move. Finish matches to earn XP; wins,
 draws, and losses all grant XP. Each level grants one skill point. White belt
 covers levels 1–5, and beating Mateo in the promotion test at level 5 earns
 Blue belt and two additional skill points. Higher belts raise the branch cap,
@@ -141,4 +149,9 @@ illegal/unaffordable moves, submission defense, and 150 seeded simulated
 matches that must reach every position. Progression checks cover XP awards,
 level-ups, skill spending and technique gating, White-to-Blue promotion, and
 version 1 save migration, manual lesson rewards, beginner stripe ordering and
-persistence, legacy sparring access, and starter sweeps and passes.
+persistence, legacy sparring access, starter sweeps and passes, and the
+closed-guard class and headquarters transitions.
+
+The class flow was playtested, but the latest Studio captures showed a black
+3D viewport. The closed-guard and headquarters poses still need visual
+verification in Studio.

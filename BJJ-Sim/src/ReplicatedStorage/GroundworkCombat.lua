@@ -9,11 +9,14 @@ Combat.Actions = {
  rest={label='Catch your breath', cost=0, detail='Recover stamina, but drop your guard for a moment.'},
  posture={label='Posture up', cost=5, detail='Sit tall to shut down attacks. Beats posture breaks, but a hip bump loves a tall target.'},
  standopen={label='Stand to open guard', cost=12, detail='Stand to force the legs open. Strong vs a hip bump, weak if they break your posture.'},
+ classstand={label='Stand in closed guard', cost=0, detail='Stand while your partner keeps closed guard.'},
+ classopen={label='Open closed guard', cost=0, detail='Open the legs to enter open guard.'},
+ headquarters={label='Enter headquarters', cost=8, detail='Enter a controlled position between the legs. No points yet.'},
  breakdown={label='Break posture', cost=6, detail='Pull them down. Stops the stand-up and builds control for attacks.'},
  hipbump={label='Hip bump sweep', cost=14, detail='Sit up and roll them to mount. Best when they posture up tall.'},
  underhook={label='Win the underhook', cost=7, detail='Dig an arm under theirs. Whoever owns the underhook wins the knee cut battle.'},
  kneecut={label='Knee cut', cost=16, detail='Slice through to side control for 3. Safe with the underhook; without it you risk your back.'},
- pass={label='Pass to half guard', cost=12, detail='A safer step past the feet into half guard. No points yet.'},
+ pass={label='Toreando / outside pass', cost=12, detail='Move around the legs to side control for 3 points.'},
  retain={label='Retain guard', cost=5, detail='Frame and keep your legs in front. Slows any pass.'},
  granby={label='Granby roll', cost=12, detail='Roll over your shoulder to recover guard. Beats a knee cut without the underhook.'},
  sweep={label='Sweep', cost=16, detail='Reverse positions for 2. Best when they commit weight or reach for grips.'},
@@ -28,6 +31,9 @@ Combat.Actions = {
 }
 
 local OVERRIDES = {
+ ['Headquarters']={
+  pass={label='Clear the knee', detail='Work past the remaining leg to side control for 3.'},
+ },
  ['Half Guard']={
   pass={label='Free trapped leg', detail='Work your leg free and pass to side control for 3.'},
  },
@@ -111,14 +117,19 @@ local function keysFor(state, actor)
  local p = state.position
  if p == 'Standing' then return {'engage','takedown','sit','pull','rest'} end
  if state.top == actor then
-  if p == 'Closed Guard' then return {'posture','standopen','rest'}
-  elseif p == 'Open Guard' then return {'underhook','kneecut','pass','rest'}
+  if p == 'Closed Guard' then
+   if state.class and state.class.drill == 'intro' then
+    return state.class.stage == 'stand' and {'classstand','posture','rest'} or {'classopen','rest'}
+   end
+   return {'posture','standopen','rest'}
+  elseif p == 'Open Guard' then return {'underhook','headquarters','kneecut','pass','rest'}
+  elseif p == 'Headquarters' then return {'underhook','kneecut','pass','rest'}
   elseif p == 'Half Guard' then return {'underhook','kneecut','pass','control','rest'}
   elseif p == 'Side Control' then return {'advance','control','attack','rest'}
   else return {'control','attack','rest'} end
  end
  if p == 'Closed Guard' then return {'breakdown','hipbump','attack','rest'}
- elseif p == 'Open Guard' then
+ elseif p == 'Open Guard' or p == 'Headquarters' then
   return {'retain','granby','sweep','underhook',state.control[actor] >= 12 and 'attack' or 'stand','rest'}
  elseif p == 'Half Guard' then return {'underhook','sweep','recover','rest'}
  else return {'frame','escape','rest'} end
@@ -311,7 +322,20 @@ function Combat.Resolve(state, playerAction, rivalAction, random)
    else tell('The guard recovery is blocked. Build control before trying again.') end
   end
   if not structural then
-   if ta == 'standopen' then
+   if ta == 'classstand' then
+    tell(actorName(top) .. ' stood while the guard remained closed.')
+    structural = true
+   elseif ta == 'classopen' then
+    setPosition('Open Guard',top)
+    tell(actorName(top) .. ' opened the guard.')
+    structural = true
+   elseif ta == 'headquarters' then
+    if won(top, ba == 'retain' and 0.3 or 0.65, 'headquarters') then
+     setPosition('Headquarters',top)
+     tell(actorName(top) .. ' entered headquarters. No points yet.')
+     structural = true
+    else tell('The entry to headquarters is blocked. Try again.') end
+   elseif ta == 'standopen' then
     local base = ba == 'breakdown' and 0.2 or (ba == 'hipbump' and 0.8 or 0.55)
     if won(top, base, 'standopen') then
      setPosition('Open Guard', top)
@@ -362,7 +386,7 @@ function Combat.Resolve(state, playerAction, rivalAction, random)
     local defense = ba == 'retain' or ba == 'frame' or ba == 'defend'
     if ba == 'granby' and ta == 'pass' then defense = true end
     if won(top, defense and 0.25 or (ba == 'rest' and 0.72 or 0.48), ta) then
-     local nextPosition = ta == 'advance' and 'Mount' or (oldPosition == 'Half Guard' and 'Side Control' or 'Half Guard')
+     local nextPosition = ta == 'advance' and 'Mount' or 'Side Control'
      setPosition(nextPosition, top)
      local points = nextPosition == 'Mount' and 4 or (nextPosition == 'Side Control' and 3 or 0)
      state.score[top] += points
@@ -433,6 +457,118 @@ function Combat.Resolve(state, playerAction, rivalAction, random)
   tell('Time. ' .. state.result)
  end
  state.last = table.concat(log, ' ')
+ return true
+end
+
+local function setClassOpening(state, available)
+ local class = state.class
+ class.hasOpening = available
+ state.opening = available and {actor=1, action=class.drill} or nil
+ if class.drill == 'sweep' then
+  class.coaching = available
+   and 'OPENING: Your partner is off balance while passing. Sweep has a better chance now.'
+   or 'NO OPENING: Your partner is balanced. Try the sweep or catch your breath, then reset.'
+ else
+  class.coaching = available
+   and 'OPENING: The outside lane is exposed. Toreando has a better chance now.'
+   or 'NO OPENING: Their legs are in front. Try the pass or catch your breath, then reset.'
+ end
+end
+
+function Combat.NewClass(drill, styles, types, ranks)
+ assert(drill == 'intro' or drill == 'sweep' or drill == 'pass', 'Unknown class')
+ local state = Combat.New(styles, types, ranks)
+ state.position, state.top = drill == 'intro' and 'Closed Guard' or 'Open Guard', drill == 'sweep' and 2 or 1
+ state.class = {drill=drill, successes=0, awaitingReset=false}
+ if drill == 'intro' then
+  state.class.stage = 'stand'
+  state.class.coaching = 'Start inside closed guard. First, stand while your partner keeps their legs closed.'
+  state.last = 'Mateo: Practice standing, opening guard, and entering headquarters twice with your partner.'
+ else
+  setClassOpening(state, true)
+  state.last = 'Mateo: Work with your partner. Land the lesson move twice; we will reset after each exchange.'
+ end
+ return state
+end
+
+function Combat.ClassResolve(state, action, random)
+ local class = state.class
+ if not class or state.phase ~= 'Live' or class.awaitingReset then
+  return false, 'Reset for the next repetition first.'
+ end
+ if class.drill == 'intro' then
+  local stage = class.stage
+  local ok,message = Combat.Resolve(state, action, 'rest', random)
+  if not ok then return false,message end
+  state.turn = 1
+  if stage == 'stand' and action == 'classstand' then
+   class.stage = 'open'
+   class.coaching = 'Good. Now open the closed guard before entering a passing position.'
+  elseif stage == 'open' and action == 'classopen' then
+   class.stage = 'headquarters'
+   class.coaching = 'The guard is open. Enter headquarters to begin the passing battle.'
+  elseif stage == 'headquarters' and action == 'headquarters' and state.position == 'Headquarters' then
+   class.successes += 1
+   class.coaching = 'Nice! Headquarters is a starting position, not a completed guard pass.'
+   if class.successes >= 2 then
+    state.phase, state.result = 'Finished', 'Class complete!'
+   else class.awaitingReset = true end
+  elseif stage == 'headquarters' and action == 'headquarters' then
+   class.coaching = 'Your partner blocked the entry. Try again.'
+  else
+   class.coaching = stage == 'stand' and 'Try standing in closed guard.'
+    or (stage == 'open' and 'Try opening the closed guard.' or 'Try entering headquarters.')
+  end
+  state.last = string.gsub(state.last, 'Mateo', 'Partner')
+  return true
+ end
+ local partnerAction = class.drill == 'sweep' and (class.hasOpening and 'pass' or 'underhook')
+  or (class.hasOpening and 'rest' or 'retain')
+ local ok, message = Combat.Resolve(state, action, partnerAction, random)
+ if not ok then return false, message end
+ local success = action == class.drill and state.top == 1
+  and state.position == (class.drill == 'sweep' and 'Half Guard' or 'Side Control')
+ if success then class.successes += 1 end
+ if action ~= class.drill then
+  class.coaching = class.drill == 'sweep'
+   and 'That was another move. For this class, try Sweep from the bottom.'
+   or 'That was another move. For this class, try the toreando outside pass.'
+ elseif success then
+  class.coaching = class.drill == 'sweep'
+   and 'Nice reversal! You used the passing attempt as a chance to come up on top.'
+   or 'Nice pass! You moved around the legs to side control.'
+ else
+  class.coaching = class.drill == 'sweep'
+   and 'Your partner defended that sweep. Reset and try again.'
+   or 'Your partner kept their guard. Reset and try the pass again.'
+ end
+ state.last = string.gsub(state.last, 'Mateo', 'Partner')
+ if class.successes >= 2 then
+  state.phase = 'Finished'
+  state.result = 'Class complete!'
+ else
+  class.awaitingReset = true
+ end
+ return true
+end
+
+function Combat.NextClassRep(state)
+ if not state.class or state.phase ~= 'Live' or not state.class.awaitingReset then
+  return false, 'There is no repetition to reset.'
+ end
+ state.position, state.top = state.class.drill == 'intro' and 'Closed Guard' or 'Open Guard',
+  state.class.drill == 'sweep' and 2 or 1
+ state.stamina, state.control, state.score = {100,100}, {0,0}, {0,0}
+ state.threatOwner, state.underhook, state.opening = 0, 0, nil
+ state.lessons, state.lastActions = {}, nil
+ state.turn = 1
+ state.revision += 1
+ state.class.awaitingReset = false
+ if state.class.drill == 'intro' then
+  state.class.stage = 'stand'
+  state.class.coaching = 'Start inside closed guard. Stand, then open the guard.'
+ else setClassOpening(state, not state.class.hasOpening) end
+ state.last = 'Mateo: Reset with your partner and look for another opportunity.'
  return true
 end
 

@@ -116,7 +116,7 @@ local skillsButton=button(town,'Skills',UDim2.new(0.25,4,0,85),UDim2.new(0.25,-8
 local notebookButton=button(town,'Notebook',UDim2.new(0.5,4,0,85),UDim2.new(0.25,-8,0,36),'NOTEBOOK  [N / Y]',C.gold)
 local manualButton=button(town,'Manual',UDim2.new(0.75,4,0,85),UDim2.new(0.25,-18,0,36),'MANUAL  [M / R2]',C.teal)
 train.TextSize,skillsButton.TextSize,notebookButton.TextSize,manualButton.TextSize=11,11,11,11
-local practiceButton=button(town,'Practice',UDim2.new(0,14,0,126),UDim2.new(1,-28,0,34),'PRACTICE / STRIPES  [P / L1]',C.teal)
+local practiceButton=button(town,'Practice',UDim2.new(0,14,0,126),UDim2.new(1,-28,0,34),'GO TO CLASS  [P / L1]',C.teal)
 practiceButton.TextSize=11
 text(town,'WalkHint',UDim2.new(0,8,1,-20),UDim2.new(1,-16,0,16),'WASD / LEFT STICK: walk    E / X: interact',C.ink).TextSize=10
 
@@ -400,52 +400,46 @@ local function focusManual(index)
 end
 
 practicePanel=centered('PracticePanel',680,390)
-local practiceTitle=text(practicePanel,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'ACADEMY PRACTICE',C.ink,Enum.Font.Cartoon)
+local practiceTitle=text(practicePanel,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'GO TO CLASS',C.ink,Enum.Font.Cartoon)
 practiceTitle.TextSize=22
 practiceTitle.TextXAlignment=Enum.TextXAlignment.Left
 local closePractice=button(practicePanel,'Close',UDim2.new(1,-104,0,10),UDim2.fromOffset(90,32),'CLOSE  [B]',C.coral)
 local stripeStatus=text(practicePanel,'Stripes',UDim2.fromOffset(14,43),UDim2.new(1,-28,0,22),'',C.ink,Enum.Font.GothamBold)
 stripeStatus.TextSize=12
 local practiceTabs={
- button(practicePanel,'SweepTab',UDim2.new(0,14,0,70),UDim2.new(0.5,-19,0,38),'1ST STRIPE / SWEEP',C.gold),
- button(practicePanel,'PassTab',UDim2.new(0.5,5,0,70),UDim2.new(0.5,-19,0,38),'2ND STRIPE / PASS',C.gold),
+ button(practicePanel,'IntroTab',UDim2.new(0,14,0,70),UDim2.new(1/3,-12,0,38),'CLOSED GUARD',C.gold),
+ button(practicePanel,'SweepTab',UDim2.new(1/3,3,0,70),UDim2.new(1/3,-6,0,38),'1ST STRIPE / SWEEP',C.gold),
+ button(practicePanel,'PassTab',UDim2.new(2/3,3,0,70),UDim2.new(1/3,-17,0,38),'2ND STRIPE / PASS',C.gold),
 }
 local practiceScene=text(practicePanel,'Scene',UDim2.fromOffset(14,115),UDim2.new(1,-28,0,64),'',C.ink)
 practiceScene.BackgroundTransparency=0
 practiceScene.BackgroundColor3=Color3.fromRGB(205,232,214)
 practiceScene.TextSize=13
 rounded(practiceScene,8)
-local practiceChoices={
- button(practicePanel,'Move',UDim2.new(0,14,0,188),UDim2.new(0.5,-19,0,44),'',C.teal),
- button(practicePanel,'Wait',UDim2.new(0.5,5,0,188),UDim2.new(0.5,-19,0,44),'2. WAIT',C.gold),
-}
+local startClass=button(practicePanel,'StartClass',UDim2.new(0,14,0,188),UDim2.new(1,-28,0,44),'START CLASS  [A / ENTER]',C.teal)
 local practiceFeedback=text(practicePanel,'Feedback',UDim2.fromOffset(14,238),UDim2.new(1,-28,0,67),'',C.ink)
 practiceFeedback.TextSize=13
 local practiceHint=text(practicePanel,'Hint',UDim2.new(0,14,1,-57),UDim2.new(1,-28,0,46),
- '1–2 / CLICK or D-PAD + A: choose   3–4 / L1–R1: drills   B: close\nA playful game idea, not a substitute for coached practice.',C.ink)
+ '1–3 / D-PAD / L1–R1: select class   A / ENTER: start   B: close\nA playful game idea, not a substitute for coached practice.',C.ink)
 practiceHint.TextSize=10
-local practiceDrill,practiceSelected='sweep',1
-local function focusPractice(index)
- practiceSelected=(index-1)%#practiceChoices+1
- for i,b in ipairs(practiceChoices) do
-  local stroke=b:FindFirstChildOfClass('UIStroke')
-  stroke.Color=i==practiceSelected and C.coral or C.ink
-  stroke.Thickness=i==practiceSelected and 4 or 2
- end
-end
+local practiceDrill='intro'
+local practiceDrills={'intro','sweep','pass'}
 local function drawPractice()
  local stripes=Progression.Stripes(profile)
  stripeStatus.Text=profile.training.exempt and 'RETURNING FIGHTER / SPARRING AVAILABLE'
-  or string.format('BEGINNER PRACTICE / %d OF 2 STRIPES',stripes)
- practiceTabs[1].Text=profile.training.sweep and 'SWEEP / COMPLETE' or '1ST STRIPE / SWEEP'
- practiceTabs[2].Text=profile.training.pass and 'PASS / COMPLETE'
+  or string.format('BEGINNER CLASS / %d OF 2 STRIPES',stripes)
+ practiceTabs[1].Text=profile.training.intro and 'CLOSED / COMPLETE' or 'CLOSED GUARD'
+ practiceTabs[2].Text=profile.training.sweep and 'SWEEP / COMPLETE'
+  or (not Progression.CanAttendClass(profile,'sweep') and 'SWEEP / LOCKED' or '1ST STRIPE / SWEEP')
+ practiceTabs[3].Text=profile.training.pass and 'PASS / COMPLETE'
   or (not profile.training.sweep and not profile.training.exempt and 'PASS / LOCKED' or '2ND STRIPE / PASS')
- practiceTabs[1].BackgroundColor3=practiceDrill=='sweep' and C.teal or C.gold
- practiceTabs[2].BackgroundColor3=practiceDrill=='pass' and C.teal or C.gold
- practiceScene.Text=practiceDrill=='sweep'
-  and 'YOU ARE ON THE BOTTOM. Mateo commits his weight forward while passing. What could reverse the position?'
-  or 'YOU ARE ON TOP IN OPEN GUARD. Mateo pauses to rest. What could help you advance?'
- practiceChoices[1].Text=practiceDrill=='sweep' and '1. TRY A SWEEP' or '1. PASS TO HALF GUARD'
+ for i,drill in ipairs(practiceDrills) do
+  practiceTabs[i].BackgroundColor3=practiceDrill==drill and C.teal or C.gold
+ end
+ practiceScene.Text=practiceDrill=='intro'
+  and 'CLOSED-GUARD CLASS: Stand, open the guard, and enter headquarters with your partner.'
+  or (practiceDrill=='sweep' and 'SWEEP CLASS: Drill from bottom open guard with a partner. Land two sweeps while Mateo coaches.'
+  or 'TOREANDO CLASS: Go around your partner’s open guard. Land two outside passes while Mateo coaches.')
 end
 
 local battle=panel('Battle',1,352)
@@ -481,6 +475,9 @@ local arena=Instance.new('Folder')
 arena.Name='LocalTrainingFighters'
 arena.Parent=workspace
 local rigs={World.Rig(World.Fighter(arena,'You',C.teal),0),World.Rig(World.Fighter(arena,'Mateo',C.coral),1.7)}
+local instructor=World.Rig(World.Fighter(arena,'InstructorMateo',C.gold),2.7)
+World.SetPose(instructor,'Standing',CFrame.lookAt(World.Arena+Vector3.new(4,0.9,1),World.Arena+Vector3.new(0,0.9,0)),true)
+for _,part in ipairs(instructor.parts) do part.LocalTransparencyModifier=1 end
 World.ShowPosition(rigs,{position='Standing',top=0},true)
 
 local promotionPanel=centered('PromotionMontage',680,258)
@@ -657,31 +654,31 @@ togglePractice=function(show)
   toggleNotebook(false)
   skillPanel.Visible=false
   manualPanel.Visible=false
-  practiceDrill=profile.training.sweep and 'pass' or 'sweep'
-  practiceFeedback.Text='Mateo: Let’s practice a little before sparring.'
+  practiceDrill=not Progression.CanAttendClass(profile,'sweep') and 'intro'
+   or (profile.training.sweep and 'pass' or 'sweep')
+  practiceFeedback.Text='Mateo: Pick a class and join your partner on the mat.'
   drawPractice()
-  focusPractice(1)
  end
 end
 local function selectDrill(drill)
- if drill=='pass' and not profile.training.sweep and not profile.training.exempt then
-  practiceFeedback.Text='Mateo: Let’s earn your first stripe with the sweep drill.'
+ local allowed,message=Progression.CanAttendClass(profile,drill)
+ if not allowed then
+  practiceFeedback.Text='Mateo: ' .. message
   return
  end
  practiceDrill=drill
- practiceFeedback.Text='Mateo: Take your time and look for the opportunity.'
+ practiceFeedback.Text='Mateo: Take your time and look for opportunities with your partner.'
  drawPractice()
- focusPractice(1)
 end
-local function choosePractice(index)
- focusPractice(index)
- request('Practice',index==1 and 'move' or 'wait',{drill=practiceDrill})
+local function choosePractice()
+ request('Class',nil,{drill=practiceDrill})
 end
 practiceButton.Activated:Connect(function() togglePractice() end)
 closePractice.Activated:Connect(function() togglePractice(false) end)
-practiceTabs[1].Activated:Connect(function() selectDrill('sweep') end)
-practiceTabs[2].Activated:Connect(function() selectDrill('pass') end)
-for i,choice in ipairs(practiceChoices) do choice.Activated:Connect(function() choosePractice(i) end) end
+for i,tab in ipairs(practiceTabs) do
+ tab.Activated:Connect(function() selectDrill(practiceDrills[i]) end)
+end
+startClass.Activated:Connect(choosePractice)
 local function startTraining()
  toggleNotebook(false)
  toggleManual(false)
@@ -705,12 +702,21 @@ end
 local function drawActions(packet)
  for _, b in ipairs(buttons) do b:Destroy() end
  table.clear(buttons); table.clear(strokes)
+ if state.class and state.class.awaitingReset then
+  options={}
+  local nextRep=button(actionGrid,'NextRep',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),'RESET WITH PARTNER  [A / ENTER]',C.gold)
+  nextRep.Activated:Connect(function() if not busy then request('NextClassRep') end end)
+  table.insert(buttons,nextRep)
+  hint.Text='Reset for the next repetition. You can try as many times as needed.'
+  return
+ end
  if state.phase=='Finished' then
   options={}
-  local again=button(actionGrid,'Rematch',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),'ANOTHER ROUND  [A / ENTER]',C.gold)
-  again.Activated:Connect(function() if not busy then request('Start') end end)
+  local again=button(actionGrid,'Rematch',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),
+   state.class and 'RETURN TO TOWN  [A / ENTER]' or 'ANOTHER ROUND  [A / ENTER]',C.gold)
+  again.Activated:Connect(function() if not busy then request(state.class and 'Town' or 'Start') end end)
   table.insert(buttons,again)
-  hint.Text=state.result .. ' ' .. (packet.careerNotice or 'Open the skill tree to review your career progress.')
+  hint.Text=state.result .. ' ' .. (packet.careerNotice or (state.class and '' or 'Open the skill tree to review your career progress.'))
   return
  end
  options=Combat.Options(state,1)
@@ -762,16 +768,19 @@ local function renderMatch(packet)
  local typeRole=Combat.TypeRole(state,1)
  if typeRole==1 then role ..='  ▲ YOUR GAME' elseif typeRole==-1 then role ..='  ▼ OUT OF YOUR GAME' end
  position.Text=string.upper(state.position) .. ' / ' .. role
- stats.Text=string.format('YOU  %d  :  %d  MATEO     |     EXCHANGE %d / %d',state.score[1],state.score[2],math.min(state.turn,state.maxTurns),state.maxTurns)
- local hook=state.underhook==1 and 'YOU' or (state.underhook==2 and 'MATEO' or 'NONE')
+ stats.Text=state.class and string.format('%s CLASS  /  SUCCESSFUL REPS: %d / 2',
+  state.class.drill=='intro' and 'CLOSED GUARD' or string.upper(state.class.drill),state.class.successes)
+  or string.format('YOU  %d  :  %d  MATEO     |     EXCHANGE %d / %d',state.score[1],state.score[2],math.min(state.turn,state.maxTurns),state.maxTurns)
+ local hook=state.underhook==1 and 'YOU' or (state.underhook==2 and (state.class and 'PARTNER' or 'MATEO') or 'NONE')
  energy.Text=string.format('STAMINA  %d / %d     |     CONTROL  %d / %d     |     UNDERHOOK: %s',state.stamina[1],state.stamina[2],state.control[1],state.control[2],hook)
  local info=TweenInfo.new(0.35,Enum.EasingStyle.Quad)
  TweenService:Create(pFill,info,{Size=UDim2.fromScale(state.stamina[1]/100,1)}):Play()
  TweenService:Create(rFill,info,{Size=UDim2.fromScale(state.stamina[2]/100,1)}):Play()
  log.Text=packet.message or state.last
- if state.threatOwner~=0 then log.Text ..='  SUBMISSION THREAT: ' .. (state.threatOwner==1 and 'YOU' or 'MATEO') end
+ if state.threatOwner~=0 then log.Text ..='  SUBMISSION THREAT: ' .. (state.threatOwner==1 and 'YOU' or (state.class and 'PARTNER' or 'MATEO')) end
  local lesson=state.lessons and state.lessons[1] and Combat.LessonById[state.lessons[1]]
- coach.Text=lesson and ('COACH / ' .. string.upper(lesson.title) .. ': ' .. lesson.text) or 'COACH: Watch what Mateo does. Every move has a counter, and mistakes create openings.'
+ coach.Text=state.class and ('MATEO: ' .. state.class.coaching)
+  or (lesson and ('COACH / ' .. string.upper(lesson.title) .. ': ' .. lesson.text) or 'COACH: Watch what Mateo does. Every move has a counter, and mistakes create openings.')
  drawActions(packet)
  maybePlayPromotion()
 end
@@ -783,7 +792,7 @@ local function playExchange(previous,packet)
  local now=os.clock()
  local actions=state.lastActions
  World.PlayExchange(rigs,previous,state,0.7,now)
- log.Text=string.format('YOU: %s   vs   MATEO: %s',string.upper(Combat.Label(previous,actions[1])),string.upper(Combat.Label(previous,actions[2])))
+ log.Text=string.format('YOU: %s   vs   %s: %s',string.upper(Combat.Label(previous,actions[1])),state.class and 'PARTNER' or 'MATEO',string.upper(Combat.Label(previous,actions[2])))
  for _,b in ipairs(buttons) do b:Destroy() end
  table.clear(buttons); table.clear(strokes); options={}
  hint.Text='...'
@@ -833,6 +842,7 @@ remote.OnClientEvent:Connect(function(packet)
  end
  loadState=packet.loadState
  local fighting=mode=='Match'
+ for _,part in ipairs(instructor.parts) do part.LocalTransparencyModifier=fighting and state.class and 0 or 1 end
  creating=loadState=='Ready' and not fighting and profile==nil
  loading.Visible=loadState~='Ready'
  retryLoad.Visible=loadState=='Failed'
@@ -854,10 +864,11 @@ remote.OnClientEvent:Connect(function(packet)
  end
  back.Visible,badge.Visible=fighting,not fighting
  if fighting then
-  heading.Text='GROUNDWORK ACADEMY'
+  heading.Text=state.class and 'GROUNDWORK / CLASS' or 'GROUNDWORK ACADEMY'
   local mine,rival=Combat.TypeById[state.types and state.types[1] or ''],Combat.TypeById[state.types and state.types[2] or '']
-  subtitle.Text=(packet.promotionTrial and 'PROMOTION TEST / ' or '')
-   .. string.format('%s (%s) vs Mateo (%s)',profile.name,mine and mine.label or '?',rival and rival.label or '?')
+  subtitle.Text=state.class and (profile.name .. ' & PARTNER  /  COACH MATEO')
+   or ((packet.promotionTrial and 'PROMOTION TEST / ' or '')
+   .. string.format('%s (%s) vs Mateo (%s)',profile.name,mine and mine.label or '?',rival and rival.label or '?'))
   local fresh=previousMatch~=matchId or not previous
   if fresh then
    World.StyleFighter(rigs[1].model,profile.look)
@@ -872,6 +883,7 @@ remote.OnClientEvent:Connect(function(packet)
   elseif state.revision~=previous.revision and state.lastActions then
    playExchange(previous,packet)
   elseif not busy then
+   if state.class and state.revision~=previous.revision then World.ShowPosition(rigs,state) end
    renderMatch(packet)
   end
  else
@@ -903,13 +915,14 @@ local function battleInput(_,inputState,input)
   if inputState==Enum.UserInputState.Begin then
    local key=input.KeyCode
    if key==Enum.KeyCode.ButtonB or key==Enum.KeyCode.Escape or key==Enum.KeyCode.Backspace then togglePractice(false)
-   elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focusPractice(practiceSelected+1)
-   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focusPractice(practiceSelected-1)
-   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then choosePractice(practiceSelected)
-   elseif key==Enum.KeyCode.One then choosePractice(1)
-   elseif key==Enum.KeyCode.Two then choosePractice(2)
-   elseif key==Enum.KeyCode.Three or key==Enum.KeyCode.ButtonL1 then selectDrill('sweep')
-   elseif key==Enum.KeyCode.Four or key==Enum.KeyCode.ButtonR1 then selectDrill('pass') end
+   elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown or key==Enum.KeyCode.ButtonR1 then
+    selectDrill(practiceDrills[math.min(#practiceDrills,(table.find(practiceDrills,practiceDrill) or 1)+1)])
+   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp or key==Enum.KeyCode.ButtonL1 then
+    selectDrill(practiceDrills[math.max(1,(table.find(practiceDrills,practiceDrill) or 1)-1)])
+   elseif key==Enum.KeyCode.One then selectDrill('intro')
+   elseif key==Enum.KeyCode.Two then selectDrill('sweep')
+   elseif key==Enum.KeyCode.Three then selectDrill('pass')
+   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then choosePractice() end
   end
   return Enum.ContextActionResult.Sink
  end
@@ -962,8 +975,10 @@ local function battleInput(_,inputState,input)
   if key==Enum.KeyCode.ButtonB then request('Town')
   elseif key==Enum.KeyCode.DPadRight or key==Enum.KeyCode.DPadDown then focus(selected+1)
   elseif key==Enum.KeyCode.DPadLeft or key==Enum.KeyCode.DPadUp then focus(selected-1)
+  elseif state and state.class and state.class.awaitingReset then
+   if key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then request('NextClassRep') end
   elseif state and state.phase=='Finished' then
-   if key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then request('Start') end
+   if key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then request(state.class and 'Town' or 'Start') end
   elseif key==Enum.KeyCode.ButtonA or key==Enum.KeyCode.Return then choose(selected)
   else
    local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six}
@@ -992,7 +1007,10 @@ end)
 local lastMode
 RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+1,function(dt)
  local now=os.clock()
- if mode=='Match' then World.Step(rigs,dt,now) end
+ if mode=='Match' then
+  if state and state.class then World.Step({rigs[1],rigs[2],instructor},dt,now)
+  else World.Step(rigs,dt,now) end
+ end
  local camera=workspace.CurrentCamera
  if not camera then return end
  camera.CameraType=Enum.CameraType.Scriptable
@@ -1011,6 +1029,7 @@ RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+
   local center=(rigs[1].root.Position+rigs[2].root.Position)/2
   local focus=Vector3.new(center.X*0.5+World.Arena.X*0.5,World.Arena.Y+1.6,center.Z*0.5+World.Arena.Z*0.5)
   local paired=rigs[1].pose=='HalfBottom' or rigs[1].pose=='HalfTop' or rigs[1].pose=='OpenBottom' or rigs[1].pose=='OpenTop'
+   or rigs[1].pose=='HeadquartersBottom' or rigs[1].pose=='HeadquartersTop'
   local closeUp=paired and math.clamp((band/viewport.Y-0.15)/0.1,0,1) or 0
   local view=Vector3.new(6,11,22):Lerp(Vector3.new(3,12,16),closeUp)
   local drift=Vector3.new(math.sin(now*0.25)*1.5,0,0)

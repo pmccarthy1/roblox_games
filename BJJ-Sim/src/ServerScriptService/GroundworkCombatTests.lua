@@ -57,9 +57,9 @@ return function()
  local safe=at('Open Guard',1,{underhook=1})
  exchange(safe,'kneecut','underhook')
  assert(safe.position=='Side Control' and safe.top==1 and table.find(safe.lessons,'underhook_kneecut'),'Owning the underhook removes the back-take risk')
- local half=at('Open Guard',1)
- exchange(half,'pass','rest')
- assert(half.position=='Half Guard' and half.score[1]==0)
+ local outside=at('Open Guard',1)
+ exchange(outside,'pass','rest')
+ assert(outside.position=='Side Control' and outside.score[1]==3,'The toreando reaches side control for three points')
  local turnIn=at('Back Control',1)
  exchange(turnIn,'rest','escape')
  assert(turnIn.position=='Open Guard' and turnIn.top==2,'Escaping the back puts you on top in guard')
@@ -131,7 +131,7 @@ return function()
    exchanges+=1
   end
  end
- for _,p in ipairs({'Closed Guard','Open Guard','Half Guard','Side Control','Mount','Back Control'}) do
+ for _,p in ipairs({'Closed Guard','Open Guard','Headquarters','Half Guard','Side Control','Mount','Back Control'}) do
   assert(seen[p],'Simulation should reach ' .. p)
  end
 
@@ -181,17 +181,51 @@ return function()
   'Invalid branches and unaffordable ranks are rejected')
  local beginnerCareer=Progression.New(3)
  assert(Progression.Stripes(beginnerCareer)==0,'New fighters need two stripes before sparring')
- local learned,changed=Progression.PracticeGuard(beginnerCareer,'pass','move')
- assert(not learned and not changed and Progression.Stripes(beginnerCareer)==0,'The second drill cannot be skipped ahead')
- learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','wait')
- assert(not learned and not changed and Progression.Stripes(beginnerCareer)==0,'A wrong choice does not award a stripe')
- assert(not Progression.PracticeGuard(beginnerCareer,'sweep','invalid'),'Invalid answers are rejected')
- learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','move')
- assert(learned and changed and Progression.Stripes(beginnerCareer)==1,'The sweep drill awards one stripe')
- learned,changed=Progression.PracticeGuard(beginnerCareer,'sweep','move')
- assert(learned and not changed and Progression.Stripes(beginnerCareer)==1,'Repeating a drill cannot award another stripe')
- learned,changed=Progression.PracticeGuard(beginnerCareer,'pass','move')
- assert(learned and changed and Progression.Stripes(beginnerCareer)==2,'The pass drill unlocks sparring')
+ assert(not Progression.CanAttendClass(beginnerCareer,'sweep')
+  and not Progression.CompleteClass(beginnerCareer,'sweep'),'New fighters must complete closed-guard class first')
+ local intro=Combat.NewClass('intro',nil,nil,{{},{}})
+ assert(intro.position=='Closed Guard' and intro.top==1 and intro.class.stage=='stand')
+ assert(not Combat.ClassResolve(intro,'classopen',always),'Opening cannot precede standing')
+ assert(Combat.ClassResolve(intro,'classstand',always) and intro.position=='Closed Guard' and intro.class.stage=='open')
+ assert(Combat.ClassResolve(intro,'classopen',always) and intro.position=='Open Guard' and intro.class.stage=='headquarters')
+ assert(Combat.ClassResolve(intro,'headquarters',never) and intro.position=='Open Guard'
+  and intro.class.successes==0,'A blocked headquarters entry can be retried')
+ assert(Combat.ClassResolve(intro,'headquarters',always) and intro.position=='Headquarters'
+  and intro.score[1]==0 and intro.class.awaitingReset and intro.class.successes==1,
+  'Entering headquarters is not a guard pass or a point-scoring position')
+ assert(Combat.NextClassRep(intro) and intro.position=='Closed Guard' and intro.class.stage=='stand')
+ assert(Combat.ClassResolve(intro,'classstand',always) and Combat.ClassResolve(intro,'classopen',always)
+  and Combat.ClassResolve(intro,'headquarters',always) and intro.phase=='Finished',
+  'Two completed sequences finish the closed-guard class')
+ assert(Progression.CompleteClass(beginnerCareer,'intro') and Progression.Stripes(beginnerCareer)==0
+  and Progression.CanAttendClass(beginnerCareer,'sweep'),'The prerequisite unlocks sweep class without a stripe')
+ assert(not Progression.CanAttendClass(beginnerCareer,'pass')
+  and not Progression.CompleteClass(beginnerCareer,'pass'),'The passing class cannot be skipped ahead')
+ local class=Combat.NewClass('sweep',nil,nil,{{},{}})
+ assert(class.top==2 and class.position=='Open Guard' and class.opening.action=='sweep',
+  'Sweep class begins on the bottom with an indicated opening')
+ assert(Combat.ClassResolve(class,'sweep',never) and class.class.successes==0
+  and class.class.awaitingReset,'A defended sweep does not count')
+ assert(not Combat.ClassResolve(class,'sweep',always),'A repetition must be reset before another choice')
+ assert(Combat.NextClassRep(class) and not class.opening and class.class.coaching:find('NO OPENING'),
+  'Reset changes the indicated situation')
+ assert(Combat.ClassResolve(class,'sweep',always)
+  and class.class.successes==1 and class.phase=='Live','One success without an opening does not finish class')
+ assert(Progression.Stripes(beginnerCareer)==0,'An incomplete class earns no stripe')
+ assert(Combat.NextClassRep(class) and Combat.ClassResolve(class,'sweep',always)
+  and class.phase=='Finished' and class.class.successes==2,'Two sweeps complete class')
+ assert(Progression.CompleteClass(beginnerCareer,'sweep') and Progression.Stripes(beginnerCareer)==1,
+  'Completing sweep class earns one stripe')
+ assert(not Progression.CompleteClass(beginnerCareer,'sweep') and Progression.Stripes(beginnerCareer)==1,
+  'Repeating a class cannot award another stripe')
+ local passing=Combat.NewClass('pass',nil,nil,{{},{}})
+ assert(passing.top==1 and passing.opening.action=='pass'
+  and Combat.ClassResolve(passing,'pass',always) and passing.position=='Side Control'
+  and passing.score[1]==3 and passing.class.successes==1
+  and Combat.NextClassRep(passing) and Combat.ClassResolve(passing,'pass',always)
+  and passing.phase=='Finished','Two passes complete the passing class')
+ assert(Progression.CompleteClass(beginnerCareer,'pass') and Progression.Stripes(beginnerCareer)==2,
+  'The passing class unlocks sparring')
  local newRecord=table.clone(upgradedRecord)
  newRecord.training={}
  local savedDrills=Save.MergeProgress(newRecord,'a',beginnerCareer,notebook)
@@ -205,6 +239,13 @@ return function()
  local invalidTraining=table.clone(newRecord)
  invalidTraining.training={pass=true}
  assert(not Save.Read(invalidTraining),'A second stripe without the first is invalid')
+ local oldTraining=table.clone(newRecord)
+ oldTraining.training={sweep=true}
+ local oldFighter=Save.Read(oldTraining)
+ assert(oldFighter and Progression.Stripes(oldFighter)==1 and Progression.CanAttendClass(oldFighter,'pass'),
+  'Existing fighters keep their completed classes without the new prerequisite')
+ local savedIntro=Save.MergeProgress(newRecord,'a',beginnerCareer,notebook)
+ assert(Save.Read(savedIntro).training.intro,'Closed-guard class completion persists')
  local whiteCap=Progression.New(1)
  whiteCap.ranks.Takedowns=2
  assert(not Progression.Spend(whiteCap,'Takedowns') and Progression.SkillCap('Blue')==3,
@@ -212,6 +253,18 @@ return function()
  local function hasAction(options,id)
   for _,option in ipairs(options) do if option.id==id then return true end end
   return false
+ end
+ local openingRoll={NextNumber=function() return 0.6 end}
+ local withOpening=at('Open Guard',2,{opening={actor=1,action='sweep'}})
+ local withoutOpening=at('Open Guard',2)
+ exchange(withOpening,'sweep','pass',openingRoll)
+ exchange(withoutOpening,'sweep','pass',openingRoll)
+ assert(withOpening.top==1 and withoutOpening.top==2,
+  'The indicated opening improves the sweep chance against the same response')
+ for _,drill in ipairs({'sweep','pass'}) do
+  local chanceClass=Combat.NewClass(drill,nil,nil,{{},{}})
+  assert(Combat.ClassResolve(chanceClass,drill,never) and chanceClass.class.successes==0,
+   'An indicated opening does not guarantee success')
  end
  local untrained=Combat.New(nil,nil,{{},{}})
  local trained=Combat.New(nil,nil,{{Takedowns=1},{}})
@@ -227,6 +280,16 @@ return function()
    assert(not hasAction(Combat.Options(beginner,top),'kneecut'),
     'The knee cut still requires the Passing skill')
   end
+  local open=at('Open Guard',top)
+  exchange(open,top==1 and 'pass' or 'rest',top==2 and 'pass' or 'rest')
+  assert(open.position=='Side Control' and open.score[top]==3,
+   'Either fighter can use the outside pass for three points')
+  local entry=at('Open Guard',top)
+  exchange(entry,top==1 and 'headquarters' or 'rest',top==2 and 'headquarters' or 'rest')
+  assert(entry.position=='Headquarters' and entry.top==top and entry.score[top]==0,
+   'Either fighter can enter headquarters without scoring')
+  exchange(entry,top==1 and 'pass' or 'rest',top==2 and 'pass' or 'rest')
+  assert(entry.position=='Side Control' and entry.score[top]==3,'A pass from headquarters scores three points')
   local half=Combat.New(nil,nil,{{},{}})
   half.position,half.top='Half Guard',top
   exchange(half,top==1 and 'pass' or 'rest',top==2 and 'pass' or 'rest')

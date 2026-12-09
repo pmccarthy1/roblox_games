@@ -226,11 +226,17 @@ openBottom.lrp, openBottom.lrr, openBottom.krp, openBottom.krr = 12, 75, -104, -
 openTop.llp, openTop.llr, openTop.klp, openTop.klr = 115, 63, -74, 0
 World.Poses.HalfBottom, World.Poses.HalfTop = halfBottom, halfTop
 World.Poses.OpenBottom, World.Poses.OpenTop = openBottom, openTop
+local headquartersBottom, headquartersTop = table.clone(openBottom), table.clone(openTop)
+headquartersBottom.llp, headquartersBottom.klp = 45, -95
+headquartersTop.ty, headquartersTop.tp, headquartersTop.llp = 1.7, -40, 65
+World.Poses.HeadquartersBottom, World.Poses.HeadquartersTop = headquartersBottom, headquartersTop
 -- Each arm keyframe is shoulder pitch/roll followed by elbow pitch/roll.
 local bottomHook = {side=2, reach={0,-11,32,13}, hold={13,-10,58,8}, yield={12,56,42,-49}, blocked={-14,3,95,-14}}
 local topHook = {side=1, reach={92,19,35,8}, hold={89,21,55,-6}, yield={167,56,-64,-24}, blocked={93,25,47,-15}}
-local HOOKS = {HalfBottom=bottomHook, HalfTop=topHook, OpenBottom=bottomHook, OpenTop=topHook}
-local CONTACT = {Guard=true, Kneeling=true, HalfBottom=true, HalfTop=true, OpenBottom=true, OpenTop=true}
+local HOOKS = {HalfBottom=bottomHook, HalfTop=topHook, OpenBottom=bottomHook, OpenTop=topHook,
+ HeadquartersBottom=bottomHook, HeadquartersTop=topHook}
+local CONTACT = {Guard=true, Kneeling=true, HalfBottom=true, HalfTop=true, OpenBottom=true, OpenTop=true,
+ HeadquartersBottom=true, HeadquartersTop=true}
 
 local function envelope(u) return math.sin(math.pi * math.clamp(u, 0, 1)) end
 local function shake(u, speed) return math.sin(u * math.pi * speed) end
@@ -248,6 +254,7 @@ World.Beats = {
  frame=function(u) local e=envelope(u) return {alp=40*e, arp=40*e, tr=-12*e}, Vector3.new(0,0,0.35*e) end,
  escape=function(u) local e=envelope(u) return {tr=-30*e, alp=35*e, arp=35*e, llp=30*e}, Vector3.new(-0.4*e,0,0.8*e) end,
  pass=function(u) local e=envelope(u) return {tp=-15*e, ty=-0.2*e, alp=20*e, arp=20*e}, Vector3.new(1.4*e,0,-0.5*e) end,
+ toreando=function(u) local e=envelope(u) return {tp=-20*e, tw=22*e, alp=38*e, arp=38*e, llp=22*e}, Vector3.new(3*e,0,-0.6*e) end,
  control=function(u) local e=envelope(u) return {ty=-0.2*e, tp=-14*e, alp=12*e, arp=12*e}, Vector3.new(0,0,-0.35*e) end,
  advance=function(u) local e=envelope(u) return {ty=0.4*e, tp=10*e, llr=25*e}, Vector3.new(0,0,-0.8*e) end,
  attack=function(u) local e=envelope(u) return {tp=-18*e, alp=45*e+10*shake(u,14)*e, arp=45*e-10*shake(u,14)*e}, Vector3.new(0,0,-0.4*e) end,
@@ -319,7 +326,10 @@ function World.PlayExchange(rigs, previous, state, duration, now)
   local hook = HOOKS[rig.pose]
   local action = actions[actor]
   if action ~= 'underhook' or not hook then
-   World.PlayBeat(rig, action, duration, now, CONTACT[rig.pose] and 0.4 or 1)
+   local beat = action == 'pass' and previous.position == 'Open Guard' and 'toreando'
+    or ((action == 'classstand' or action == 'classopen') and 'standopen'
+    or (action == 'headquarters' and 'pass' or action))
+   World.PlayBeat(rig, beat, duration, now, CONTACT[rig.pose] and 0.4 or 1)
   end
   if hook and (winner ~= 0 or action == 'underhook') then
    local keys, start, finish = hookKeys(hook, rig.mirror), {}, {}
@@ -460,9 +470,13 @@ function World.Layout(state)
   layout[state.top] = {'Seated', facing(floor + Vector3.new(-s * 0.7, 0, 0), ahead)}
   layout[bottomActor] = {'Seated', facing(floor + Vector3.new(s * 0.4, -0.05, 0), ahead)}
   return layout
- elseif state.position == 'Closed Guard' or state.position == 'Open Guard' or state.position == 'Half Guard' then
-  if state.position == 'Closed Guard' then bottomPose, topPose = 'Guard', 'Kneeling'
+ elseif state.position == 'Closed Guard' or state.position == 'Open Guard'
+  or state.position == 'Half Guard' or state.position == 'Headquarters' then
+  if state.position == 'Closed Guard' then
+   bottomPose, topPose = 'Guard', state.class and state.class.drill == 'intro'
+    and state.class.stage == 'open' and 'Standing' or 'Kneeling'
   elseif state.position == 'Open Guard' then bottomPose, topPose = 'OpenBottom', 'OpenTop'
+  elseif state.position == 'Headquarters' then bottomPose, topPose = 'HeadquartersBottom', 'HeadquartersTop'
   else bottomPose, topPose = 'HalfBottom', 'HalfTop' end
   bottomRoot = facing(floor, floor + Vector3.new(-dir, 0, 0))
   topRoot = facing(floor, floor + Vector3.new(dir, 0, 0))

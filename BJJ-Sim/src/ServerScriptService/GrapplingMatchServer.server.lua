@@ -109,7 +109,7 @@ local function begin(player,session)
  if not root then send(player,session,'Your fighter is still loading. Try again in a moment.'); return end
  if not session.profile then send(player,session,'Create your fighter first.'); return end
  if Progression.Stripes(session.profile)<2 then
-  send(player,session,'Earn your first two stripes in Practice before sparring.')
+  send(player,session,'Earn your first two stripes in class before sparring.')
   return
  end
  unfreeze(session)
@@ -244,15 +244,26 @@ remote.OnServerEvent:Connect(function(player,request)
   session.recordId=data.id
   session.notebook={}
   style(player,session,player.Character)
-  send(player,session,'Fighter created. Earn two stripes in Practice before sparring.')
+  send(player,session,'Fighter created. Attend class and earn two stripes before sparring.')
   return
  end
- if request.verb=='Practice' then
-  if not session.profile then send(player,session,'Create your fighter before practicing.'); return end
-  if session.state then send(player,session,'Return to town before practicing.'); return end
-  local _,changed,message=Progression.PracticeGuard(session.profile,request.drill,request.action)
-  if changed then markDirty(session) end
-  send(player,session,message)
+ if request.verb=='Class' then
+  if not session.profile then send(player,session,'Create your fighter before attending class.'); return end
+  if session.state then send(player,session,'Return to town before starting class.'); return end
+  local allowed,message=Progression.CanAttendClass(session.profile,request.drill)
+  if not allowed then send(player,session,message); return end
+  local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
+  if not root then send(player,session,'Your fighter is still loading. Try again in a moment.'); return end
+  unfreeze(session)
+  session.root,session.wasAnchored=root,root.Anchored
+  root.Anchored=true
+  serial+=1
+  session.id=serial
+  session.promotionTrial=false
+  session.state=Combat.NewClass(request.drill,{session.profile.background},
+   {session.profile.type,Combat.RIVAL_TYPE},{session.profile.ranks,{}})
+  session.ai=nil
+  send(player,session)
   return
  end
  if request.verb=='Manual' then
@@ -273,6 +284,16 @@ remote.OnServerEvent:Connect(function(player,request)
   return
  end
  if request.verb=='Start' then begin(player,session); return end
+ if request.verb=='NextClassRep' then
+  local state=session.state
+  if not state or request.matchId~=session.id or request.revision~=state.revision then
+   send(player,session,'The class has changed. Choose from the current screen.')
+   return
+  end
+  local ok,message=Combat.NextClassRep(state)
+  send(player,session,not ok and message or nil)
+  return
+ end
  if request.verb~='Choose' or typeof(request.action)~='string' or #request.action>24 then
   warn('Groundwork: unsupported action request')
   send(player,session,'Unknown action.')
@@ -284,9 +305,20 @@ remote.OnServerEvent:Connect(function(player,request)
   send(player,session,'The exchange has already changed. Choose from the current moves.')
   return
  end
- local ok,message=Combat.Resolve(state,request.action,session.ai,random)
- if ok then record(session,state) end
- if ok and state.phase=='Finished' and session.rewardedMatchId~=session.id then
+ local ok,message
+ if state.class then ok,message=Combat.ClassResolve(state,request.action,random)
+ else ok,message=Combat.Resolve(state,request.action,session.ai,random) end
+ if ok and not state.class then record(session,state) end
+ if ok and state.class and state.phase=='Finished' and session.rewardedMatchId~=session.id then
+  session.rewardedMatchId=session.id
+  local changed=Progression.CompleteClass(session.profile,state.class.drill)
+  if changed then markDirty(session) end
+  session.careerNotice=changed and (state.class.drill=='intro'
+   and 'Closed-guard class complete! Sweep class is next.'
+   or (state.class.drill=='sweep' and 'Stripe 1 earned! The passing class is next.'
+   or 'Stripe 2 earned! You can spar now.'))
+   or 'Class complete. You can practice again anytime.'
+ elseif ok and not state.class and state.phase=='Finished' and session.rewardedMatchId~=session.id then
   session.rewardedMatchId=session.id
   local result=state.result:find('You win') and 'win'
    or (state.result:find('Draw') and 'draw' or 'loss')
@@ -313,6 +345,6 @@ remote.OnServerEvent:Connect(function(player,request)
    end
   end
  end
- if ok and state.phase=='Live' then session.ai=Combat.ChooseAI(state,random) end
+ if ok and not state.class and state.phase=='Live' then session.ai=Combat.ChooseAI(state,random) end
  send(player,session,not ok and message or nil)
 end)

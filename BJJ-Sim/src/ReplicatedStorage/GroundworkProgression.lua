@@ -91,7 +91,7 @@ function Progression.PromotionReady(profile)
 end
 
 function Progression.New(skillPoints)
- return {xp=0,level=1,belt='White',skillPoints=skillPoints or 3,ranks={},manual={},training={}}
+ return {xp=0,level=1,belt='White',skillPoints=skillPoints or 3,ranks={},manual={},training={introRequired=true}}
 end
 
 function Progression.Validate(data)
@@ -121,11 +121,12 @@ function Progression.Validate(data)
  if data.training == nil then
   training.exempt = true
  else
-  for _,id in ipairs({'sweep','pass','exempt'}) do
+  for _,id in ipairs({'introRequired','intro','sweep','pass','exempt'}) do
    if data.training[id] ~= nil and data.training[id] ~= true then return nil end
    if data.training[id] then training[id] = true end
   end
   if training.pass and not training.sweep and not training.exempt then return nil end
+  if training.introRequired and not training.intro and training.sweep and not training.exempt then return nil end
  end
  return {xp=data.xp,level=data.level,belt=belt.id,skillPoints=data.skillPoints,ranks=ranks,manual=manual,training=training}
 end
@@ -135,23 +136,23 @@ function Progression.Stripes(profile)
  return (profile.training.sweep and 1 or 0) + (profile.training.pass and 1 or 0)
 end
 
-function Progression.PracticeGuard(profile, drill, choice)
- if drill ~= 'sweep' and drill ~= 'pass' then return false, false, 'That drill is unavailable.' end
+function Progression.CanAttendClass(profile, drill)
+ if drill ~= 'intro' and drill ~= 'sweep' and drill ~= 'pass' then return false, 'That class is unavailable.' end
+ if drill ~= 'intro' and profile.training.introRequired and not profile.training.intro and not profile.training.exempt then
+  return false, 'Complete the closed-guard class first.'
+ end
  if drill == 'pass' and not profile.training.sweep and not profile.training.exempt then
-  return false, false, 'Complete the sweep drill before the passing drill.'
+  return false, 'Complete the sweep class before the passing class.'
  end
- if choice ~= 'move' and choice ~= 'wait' then return false, false, 'Choose one of the two answers.' end
- if choice == 'wait' then
-  return false, false, 'Mateo: Look for a chance to move. Give it another try!'
- end
+ return true
+end
+
+function Progression.CompleteClass(profile, drill)
+ local allowed,message = Progression.CanAttendClass(profile,drill)
+ if not allowed then return false, message end
  local learned = not profile.training[drill]
  profile.training[drill] = true
- if drill == 'sweep' then
-  return true, learned, 'Mateo: Nice! A committed passer can give you a chance to sweep. '
-   .. (learned and 'Stripe 1 earned! Choose the passing drill next.' or 'Sweep practice complete!')
- end
- return true, learned, 'Mateo: Nice! Passing can take you from open guard to half guard. '
-  .. (learned and 'Stripe 2 earned! You can spar now.' or 'Passing practice complete!')
+ return learned
 end
 
 function Progression.PracticeTakedown(profile, choice)
