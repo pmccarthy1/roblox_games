@@ -5,11 +5,15 @@ local Input=game:GetService('UserInputService')
 local ContextActionService=game:GetService('ContextActionService')
 local Prompts=game:GetService('ProximityPromptService')
 local TweenService=game:GetService('TweenService')
+local GuiService=game:GetService('GuiService')
 local player=Players.LocalPlayer
 local remote=ReplicatedStorage:WaitForChild('GrapplingMatchEvent')
 local World=require(ReplicatedStorage:WaitForChild('GroundworkWorld'))
 local Combat=require(ReplicatedStorage:WaitForChild('GroundworkCombat'))
 local Appearance=require(ReplicatedStorage:WaitForChild('FighterAppearance'))
+local Progression=require(ReplicatedStorage:WaitForChild('GroundworkProgression'))
+local Promotions=require(ReplicatedStorage:WaitForChild('GroundworkPromotions'))
+local Lighting=game:GetService('Lighting')
 game:GetService('StarterGui'):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
 local C=World.Colors
 local state,matchId
@@ -25,6 +29,7 @@ local options,buttons,strokes={},{},{}
 local profile,notebook=nil,{}
 local creating,loadState=false,'Loading'
 local createChoice=1
+local promotionPending,promotionActive,promotionGeneration=nil,false,0
 local OPENING_COLOR=Color3.fromRGB(255,166,77)
 local gui=Instance.new('ScreenGui')
 gui.Name='GrapplingMatchUI'
@@ -100,14 +105,16 @@ position.BackgroundColor3=C.gold
 position.TextSize=21
 position.Visible=false
 rounded(position,12,2)
-local town=panel('TownGuide',1,144)
+local town=panel('TownGuide',1,160)
 local quest=text(town,'Quest',UDim2.fromOffset(14,8),UDim2.new(1,-28,0,25),'CHAPTER 1 / YOUR FIRST OPEN MAT',C.ink,Enum.Font.GothamBold)
 quest.TextSize=13
 quest.TextXAlignment=Enum.TextXAlignment.Left
 local townMessage=text(town,'TownMessage',UDim2.fromOffset(14,36),UDim2.new(1,-28,0,43),'Visit the academy to meet Mateo. Explore home, the local venue, and the bus stop along the way.',C.ink)
 townMessage.TextSize=13
-local train=button(town,'Train',UDim2.new(0.5,-230,0,85),UDim2.fromOffset(220,36),'TRAIN WITH MATEO  [T]',C.teal)
-local notebookButton=button(town,'Notebook',UDim2.new(0.5,10,0,85),UDim2.fromOffset(220,36),'NOTEBOOK  [N / Y]',C.gold)
+local train=button(town,'Train',UDim2.new(0,14,0,85),UDim2.new(1/3,-20,0,36),'TRAIN  [T]',C.teal)
+local skillsButton=button(town,'Skills',UDim2.new(1/3,4,0,85),UDim2.new(1/3,-12,0,36),'SKILLS  [K / R1]',C.gold)
+local notebookButton=button(town,'Notebook',UDim2.new(2/3,-2,0,85),UDim2.new(1/3,-12,0,36),'NOTEBOOK  [N / Y]',C.gold)
+train.TextSize,skillsButton.TextSize,notebookButton.TextSize=11,11,11
 text(town,'WalkHint',UDim2.new(0,8,1,-20),UDim2.new(1,-16,0,16),'WASD / LEFT STICK: walk    E / X: interact',C.ink).TextSize=10
 
 local function centered(name,width,height)
@@ -322,16 +329,43 @@ local function drawNotebook()
   rounded(entry,6)
  end
 end
+local skillPanel
 local function toggleNotebook(show)
  if show==nil then show=not book.Visible end
  book.Visible=show and mode=='Town' and not creating
+ if book.Visible and skillPanel then skillPanel.Visible=false end
  if book.Visible then drawNotebook() end
 end
 notebookButton.Activated:Connect(function() toggleNotebook() end)
 closeBook.Activated:Connect(function() toggleNotebook(false) end)
 
+skillPanel=centered('SkillTree',720,410)
+local skillTitle=text(skillPanel,'Title',UDim2.fromOffset(14,10),UDim2.new(1,-130,0,30),'SKILL TREE',C.ink,Enum.Font.Cartoon)
+skillTitle.TextSize=22
+skillTitle.TextXAlignment=Enum.TextXAlignment.Left
+local closeSkills=button(skillPanel,'Close',UDim2.new(1,-104,0,10),UDim2.fromOffset(90,32),'CLOSE',C.coral)
+local careerStatus=text(skillPanel,'CareerStatus',UDim2.fromOffset(14,43),UDim2.new(1,-28,0,21),'',C.ink,Enum.Font.GothamBold)
+careerStatus.TextSize=11
+careerStatus.TextXAlignment=Enum.TextXAlignment.Left
+local skillNotice=text(skillPanel,'Notice',UDim2.fromOffset(14,64),UDim2.new(1,-28,0,19),'',C.ink)
+skillNotice.TextSize=11
+skillNotice.TextXAlignment=Enum.TextXAlignment.Left
+local skillList=Instance.new('ScrollingFrame')
+skillList.Name='Branches'
+skillList.Position,skillList.Size=UDim2.fromOffset(14,88),UDim2.new(1,-28,1,-101)
+skillList.BackgroundTransparency,skillList.BorderSizePixel=1,0
+skillList.ScrollBarThickness=6
+skillList.AutomaticCanvasSize=Enum.AutomaticSize.Y
+skillList.CanvasSize=UDim2.new()
+skillList.Parent=skillPanel
+local skillLayout=Instance.new('UIListLayout')
+skillLayout.Padding=UDim.new(0,5)
+skillLayout.Parent=skillList
+
 local battle=panel('Battle',1,352)
 battle.Visible=false
+local battleScale=Instance.new('UIScale')
+battleScale.Parent=battle
 local stats=text(battle,'Stats',UDim2.fromOffset(14,7),UDim2.new(1,-28,0,27),'',C.ink,Enum.Font.GothamBold)
 stats.TextSize=14
 local energy=text(battle,'Stamina',UDim2.fromOffset(14,36),UDim2.new(1,-28,0,21),'',C.ink)
@@ -362,6 +396,61 @@ arena.Name='LocalTrainingFighters'
 arena.Parent=workspace
 local rigs={World.Rig(World.Fighter(arena,'You',C.teal),0),World.Rig(World.Fighter(arena,'Mateo',C.coral),1.7)}
 World.ShowPosition(rigs,{position='Standing',top=0},true)
+
+local promotionPanel=centered('PromotionMontage',680,258)
+local promotionHeader=text(promotionPanel,'Header',UDim2.fromOffset(18,16),UDim2.new(1,-36,0,30),'TIME ON THE MAT',C.ink,Enum.Font.Cartoon)
+promotionHeader.TextSize=25
+local promotionStage=text(promotionPanel,'Stage',UDim2.fromOffset(18,55),UDim2.new(1,-36,0,24),'',C.coral,Enum.Font.GothamBold)
+promotionStage.TextSize=14
+local promotionCaption=text(promotionPanel,'Caption',UDim2.fromOffset(18,86),UDim2.new(1,-36,0,62),'',C.ink)
+promotionCaption.TextSize=15
+local promotionGoal=text(promotionPanel,'Goal',UDim2.fromOffset(18,156),UDim2.new(1,-36,0,40),'',C.ink,Enum.Font.GothamBold)
+promotionGoal.TextSize=13
+local skipPromotionButton=button(promotionPanel,'Skip',UDim2.new(1,-154,1,-48),UDim2.fromOffset(136,34),'SKIP  [B / ESC]',C.gold)
+skipPromotionButton.TextSize=11
+local promotionRestore
+local function finishPromotion()
+ if not promotionActive then return end
+ promotionActive=false
+ promotionGeneration+=1
+ promotionPanel.Visible=false
+ if promotionRestore then
+  Lighting.ClockTime=promotionRestore.clockTime
+  battle.Visible=promotionRestore.battleVisible
+  position.Visible=promotionRestore.positionVisible
+  back.Visible=promotionRestore.backVisible
+  promotionRestore=nil
+ end
+end
+local function playPromotion()
+ local promotion=promotionPending
+ if not promotion or promotionActive then return end
+ promotionPending=nil
+ promotionActive=true
+ promotionGeneration+=1
+ local ticket=promotionGeneration
+ promotionRestore={clockTime=Lighting.ClockTime,battleVisible=battle.Visible,
+  positionVisible=position.Visible,backVisible=back.Visible}
+ battle.Visible,position.Visible,back.Visible=false,false,false
+ promotionPanel.Visible=true
+ for i,moment in ipairs(promotion.moments) do
+  if not promotionActive or ticket~=promotionGeneration then return end
+  Lighting.ClockTime=moment.clock
+  promotionStage.Text=string.format('%s  /  MONTH %d',moment.title,i*3)
+  promotionCaption.Text=moment.text
+  promotionGoal.Text=i==#promotion.moments and ('NEXT GOAL  /  ' .. promotion.goal) or 'TRAIN  /  RESET  /  RETURN'
+  promotionPanel.BackgroundColor3=i==1 and Color3.fromRGB(255,244,218)
+   or (i==2 and Color3.fromRGB(224,235,227) or Color3.fromRGB(223,235,245))
+  World.PlayBeat(rigs[1],moment.action,1.3,os.clock())
+  World.PlayBeat(rigs[2],i==2 and 'control' or 'rest',1.3,os.clock())
+  task.wait(2.5)
+ end
+ if promotionActive and ticket==promotionGeneration then finishPromotion() end
+end
+skipPromotionButton.Activated:Connect(finishPromotion)
+local function maybePlayPromotion()
+ if promotionPending and state and state.phase=='Finished' then task.spawn(playPromotion) end
+end
 
 local function popup(rig,value,color)
  local torso=rig.model:FindFirstChild('Torso')
@@ -400,6 +489,58 @@ local function request(verb,action,extra)
   end
  end)
 end
+local function drawSkills()
+ if not profile then return end
+ for _,child in ipairs(skillList:GetChildren()) do if child:IsA('Frame') then child:Destroy() end end
+ local belt=Progression.BeltById[profile.belt]
+ local cap=Progression.SkillCap(profile.belt)
+ if Progression.PromotionReady(profile) then
+  careerStatus.Text=string.format('%s  /  L%d  /  %d SKILL PTS',
+   string.upper(profile.belt),profile.level,profile.skillPoints)
+  skillNotice.Text='Promotion ready: beat Mateo to earn Blue Belt.'
+ elseif profile.level>=belt.maxLevel then
+  careerStatus.Text=string.format('%s  /  L%d  /  %d SKILL PTS',
+   string.upper(profile.belt),profile.level,profile.skillPoints)
+  skillNotice.Text='The next belt requires competition progression, coming soon.'
+ else
+  local needed=Progression.XPToNextLevel(profile.level)-profile.xp
+  careerStatus.Text=string.format('%s  /  L%d  /  %d XP NEXT  /  %d SP',
+   string.upper(profile.belt),profile.level,needed,profile.skillPoints)
+  skillNotice.Text='Complete a match to earn XP. Losses still earn XP.'
+ end
+ for i,branch in ipairs(Progression.Branches) do
+  local rank=profile.ranks[branch.id] or 0
+  local row=frame(skillList,branch.id,UDim2.new(),UDim2.new(1,-10,0,49),Color3.fromRGB(255,251,232))
+  row.LayoutOrder=i
+  rounded(row,7)
+  local title=text(row,'BranchTitle',UDim2.fromOffset(8,3),UDim2.new(0.37,-8,0,18),branch.title,C.ink,Enum.Font.GothamBold)
+  title.TextSize=12
+  local rankLabel=text(row,'Rank',UDim2.new(0.37,0,0,3),UDim2.new(0.18,-4,0,18),'RANK ' .. rank .. ' / ' .. cap,C.ink)
+  rankLabel.TextSize=11
+  local rankInfo=rank<cap and branch.ranks[rank+1] or nil
+  local detail=text(row,'Details',UDim2.fromOffset(8,22),UDim2.new(1,-118,0,23),
+   rankInfo and rankInfo.description or 'All ranks available at this belt are trained.',C.ink)
+  detail.TextSize=10
+  detail.TextXAlignment=Enum.TextXAlignment.Left
+  local canTrain=rank<cap and profile.skillPoints>0
+  local upgrade=button(row,'Train',UDim2.new(1,-105,0,7),UDim2.fromOffset(96,35),
+   rank>=cap and 'BELT CAP' or (canTrain and 'TRAIN +1' or 'NEED POINT'),canTrain and C.teal or Color3.fromRGB(219,216,198))
+  upgrade.TextSize=10
+  upgrade.Active=canTrain
+  upgrade.AutoButtonColor=canTrain
+  if canTrain then upgrade.Activated:Connect(function() request('Spend',nil,{branch=branch.id}) end) end
+ end
+end
+local function toggleSkills(show)
+ if show==nil then show=not skillPanel.Visible end
+ skillPanel.Visible=show and mode=='Town' and not creating and loadState=='Ready' and profile~=nil
+ if skillPanel.Visible then
+  toggleNotebook(false)
+  drawSkills()
+ end
+end
+skillsButton.Activated:Connect(function() toggleSkills() end)
+closeSkills.Activated:Connect(function() toggleSkills(false) end)
 local function focus(index)
  if #options==0 then return end
  selected=(index-1)%#options+1
@@ -414,7 +555,7 @@ local function choose(index)
  if not option.enabled then return end
  request('Choose',option.id)
 end
-local function drawActions()
+local function drawActions(packet)
  for _, b in ipairs(buttons) do b:Destroy() end
  table.clear(buttons); table.clear(strokes)
  if state.phase=='Finished' then
@@ -422,7 +563,7 @@ local function drawActions()
   local again=button(actionGrid,'Rematch',UDim2.fromScale(0.1,0.12),UDim2.fromScale(0.8,0.76),'ANOTHER ROUND  [A / ENTER]',C.gold)
   again.Activated:Connect(function() if not busy then request('Start') end end)
   table.insert(buttons,again)
-  hint.Text=state.result .. ' No career rewards in this training prototype.'
+  hint.Text=state.result .. ' ' .. (packet.careerNotice or 'Open the skill tree to review your career progress.')
   return
  end
  options=Combat.Options(state,1)
@@ -484,7 +625,8 @@ local function renderMatch(packet)
  if state.threatOwner~=0 then log.Text ..='  SUBMISSION THREAT: ' .. (state.threatOwner==1 and 'YOU' or 'MATEO') end
  local lesson=state.lessons and state.lessons[1] and Combat.LessonById[state.lessons[1]]
  coach.Text=lesson and ('COACH / ' .. string.upper(lesson.title) .. ': ' .. lesson.text) or 'COACH: Watch what Mateo does. Every move has a counter, and mistakes create openings.'
- drawActions()
+ drawActions(packet)
+ maybePlayPromotion()
 end
 -- Plays both chosen moves, then settles into the new position before revealing the next choices.
 local function playExchange(previous,packet)
@@ -535,8 +677,13 @@ remote.OnClientEvent:Connect(function(packet)
  pending=false
  requestId+=1
  local previous,previousMatch=state,matchId
+ local previousProfile=profile
  mode,state,matchId=packet.mode,packet.state,packet.matchId
  profile,notebook=packet.profile,packet.notebook or {}
+ if previousProfile and profile and previousProfile.belt~=profile.belt then
+  local promotion=Promotions[profile.belt]
+  if promotion and promotion.from==previousProfile.belt then promotionPending=promotion end
+ end
  loadState=packet.loadState
  local fighting=mode=='Match'
  creating=loadState=='Ready' and not fighting and profile==nil
@@ -548,17 +695,21 @@ remote.OnClientEvent:Connect(function(packet)
  if creating and packet.message then createError.Text=packet.message end
  saveStatus.Text=packet.saveIssue or (packet.studio and 'STUDIO: progress resets when the test ends.' or '')
  saveStatus.Visible=saveStatus.Text~=''
- if fighting or creating then book.Visible=false elseif book.Visible then drawNotebook() end
+ if fighting or creating or loading.Visible then book.Visible=false; skillPanel.Visible=false
+ elseif book.Visible then drawNotebook()
+ elseif skillPanel.Visible then drawSkills() end
  if profile then
   local background=Combat.BackgroundById[profile.background]
   local fighterType=Combat.TypeById[profile.type or '']
-  badge.Text='WHITE BELT\n' .. string.upper(background and background.label or '') .. '\n' .. string.upper(fighterType and fighterType.label or '')
+  badge.Text=string.upper(profile.belt) .. ' BELT\n' .. string.upper(background and background.label or '')
+   .. '\n' .. string.upper(fighterType and fighterType.label or '')
  end
  back.Visible,badge.Visible=fighting,not fighting
  if fighting then
   heading.Text='GROUNDWORK ACADEMY'
   local mine,rival=Combat.TypeById[state.types and state.types[1] or ''],Combat.TypeById[state.types and state.types[2] or '']
-  subtitle.Text=string.format('%s (%s) vs Mateo (%s)',profile.name,mine and mine.label or '?',rival and rival.label or '?')
+  subtitle.Text=(packet.promotionTrial and 'PROMOTION TEST / ' or '')
+   .. string.format('%s (%s) vs Mateo (%s)',profile.name,mine and mine.label or '?',rival and rival.label or '?')
   local fresh=previousMatch~=matchId or not previous
   if fresh then
    World.StyleFighter(rigs[1].model,profile.look)
@@ -580,13 +731,27 @@ remote.OnClientEvent:Connect(function(packet)
   busy=false
   heading.Text='WILLOW TOWN'
   subtitle.Text=profile and (profile.name .. ' / ' .. Appearance.Fields[1].options[profile.look.presentation][1]) or 'A small town. A big journey.'
-  if packet.message then townMessage.Text=packet.message end
+  if packet.message then
+   townMessage.Text=packet.message
+   if skillPanel.Visible then skillNotice.Text=packet.message end
+  end
  end
  gui:SetAttribute('Mode',mode)
  gui:SetAttribute('Position',state and state.position or 'Town')
 end)
 local function battleInput(_,inputState,input)
  if Input:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+ if promotionActive then
+  if inputState==Enum.UserInputState.Begin and
+   (input.KeyCode==Enum.KeyCode.ButtonB or input.KeyCode==Enum.KeyCode.Escape
+    or input.KeyCode==Enum.KeyCode.ButtonA or input.KeyCode==Enum.KeyCode.Return) then
+   finishPromotion()
+  end
+  return Enum.ContextActionResult.Sink
+ end
+ if inputState==Enum.UserInputState.Begin and input.KeyCode==Enum.KeyCode.Escape then
+  return Enum.ContextActionResult.Pass
+ end
  if loadState~='Ready' then
   if retryLoad.Visible and inputState==Enum.UserInputState.Begin and (input.KeyCode==Enum.KeyCode.ButtonA or input.KeyCode==Enum.KeyCode.Return) then request('RetryLoad') end
   return Enum.ContextActionResult.Sink
@@ -631,11 +796,12 @@ local function battleInput(_,inputState,input)
  end
  return Enum.ContextActionResult.Sink
 end
-ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
+ContextActionService:BindActionAtPriority('GroundworkChoices',battleInput,false,3000,Enum.KeyCode.ButtonA,Enum.KeyCode.ButtonB,Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.DPadUp,Enum.KeyCode.DPadDown,Enum.KeyCode.Return,Enum.KeyCode.Escape,Enum.KeyCode.Backspace,Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five,Enum.KeyCode.Six)
 Input.InputBegan:Connect(function(input,processed)
  if processed or mode~='Town' or creating or loadState~='Ready' then return end
  if input.KeyCode==Enum.KeyCode.T then toggleNotebook(false); request('Start')
- elseif input.KeyCode==Enum.KeyCode.N or input.KeyCode==Enum.KeyCode.ButtonY then toggleNotebook() end
+ elseif input.KeyCode==Enum.KeyCode.N or input.KeyCode==Enum.KeyCode.ButtonY then toggleNotebook()
+ elseif input.KeyCode==Enum.KeyCode.K or input.KeyCode==Enum.KeyCode.ButtonR1 then toggleSkills() end
 end)
 local lastMode
 RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+1,function(dt)
@@ -649,11 +815,19 @@ RunService:BindToRenderStep('GroundworkCamera',Enum.RenderPriority.Camera.Value+
  camera.FieldOfView=45
  local goal
  if mode=='Match' then
-  local zoom=math.max(1,1.2/aspect)
+  -- Frame the fighters in the gap between the top labels and the battle panel, not the screen center.
+  local inset=gui.IgnoreGuiInset and 0 or GuiService:GetGuiInset().Y
+  local top=position.AbsolutePosition.Y+position.AbsoluteSize.Y+inset
+  battleScale.Scale=math.clamp((viewport.Y-top-220-12)/352,0.7,1)
+  local bottom=battle.Visible and battle.AbsolutePosition.Y+inset or viewport.Y
+  local band=math.max(bottom-top,80)
+  local zoom=math.max(1,1.2/aspect)*math.clamp(viewport.Y*0.45/band,1,2.5)
   local center=(rigs[1].root.Position+rigs[2].root.Position)/2
   local focus=Vector3.new(center.X*0.5+World.Arena.X*0.5,World.Arena.Y+1.6,center.Z*0.5+World.Arena.Z*0.5)
   local drift=Vector3.new(math.sin(now*0.25)*1.5,0,0)
-  goal=CFrame.lookAt(focus+Vector3.new(6,11,22)*zoom+drift,focus)
+  local half=viewport.Y/2
+  local tilt=math.atan(((top+bottom)/2-half)/half*math.tan(math.rad(camera.FieldOfView/2)))
+  goal=CFrame.lookAt(focus+Vector3.new(6,11,22)*zoom+drift,focus)*CFrame.Angles(tilt,0,0)
  else
   local root=player.Character and player.Character:FindFirstChild('HumanoidRootPart')
   local target=root and Vector3.new(math.clamp(root.Position.X,-25,25),0,math.clamp(root.Position.Z,-22,24)) or Vector3.new(0,0,5)

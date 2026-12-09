@@ -1,4 +1,5 @@
 local Combat = {}
+local Progression = require(script.Parent:WaitForChild('GroundworkProgression'))
 
 Combat.Actions = {
  engage={label='Hand fight', cost=6, detail='Control the wrists. Makes their takedown much harder to land.'},
@@ -96,10 +97,10 @@ for _, l in ipairs(Combat.Lessons) do Combat.LessonById[l.id] = l end
 
 local CONTROL = {control=true, engage=true, retain=true, frame=true, posture=true, breakdown=true}
 
-function Combat.New(styles, types)
+function Combat.New(styles, types, skillRanks)
  return {position='Standing', top=0, stamina={100,100}, control={0,0}, score={0,0},
   threatOwner=0, underhook=0, opening=nil, lessons={}, styles=styles or {}, types=types or {},
-  turn=1, maxTurns=16, revision=1, phase='Live', result='',
+  skillRanks=skillRanks,turn=1, maxTurns=16, revision=1, phase='Live', result='',
   last='You and Mateo face each other standing. Hand fight, shoot, sit to guard, or pull closed guard.'}
 end
 
@@ -131,13 +132,16 @@ function Combat.Options(state, actor)
  if state.threatOwner ~= 0 and state.threatOwner ~= actor then table.insert(keys, 1, 'defend') end
  local options = {}
  for _, id in ipairs(keys) do
-  local action = Combat.Actions[id]
-  local o = OVERRIDES[state.position] and OVERRIDES[state.position][id]
-  local missingControl = id == 'attack' and state.control[actor] < 12 and state.threatOwner ~= actor
-  local label = (state.threatOwner == actor and id == 'attack') and 'Finish submission' or (o and o.label or action.label)
-  local opening = state.opening ~= nil and state.opening.actor == actor and state.opening.action == id
-  table.insert(options, {id=id, label=label, cost=action.cost, detail=o and o.detail or action.detail, opening=opening,
-   enabled=state.stamina[actor] >= action.cost and not missingControl})
+  local ranks = state.skillRanks and state.skillRanks[actor]
+  if not state.skillRanks or Progression.CanUseAction(ranks,id) then
+   local action = Combat.Actions[id]
+   local o = OVERRIDES[state.position] and OVERRIDES[state.position][id]
+   local missingControl = id == 'attack' and state.control[actor] < 12 and state.threatOwner ~= actor
+   local label = (state.threatOwner == actor and id == 'attack') and 'Finish submission' or (o and o.label or action.label)
+   local opening = state.opening ~= nil and state.opening.actor == actor and state.opening.action == id
+   table.insert(options, {id=id, label=label, cost=action.cost, detail=o and o.detail or action.detail, opening=opening,
+    enabled=state.stamina[actor] >= action.cost and not missingControl})
+  end
  end
  return options
 end
@@ -206,6 +210,7 @@ function Combat.Resolve(state, playerAction, rivalAction, random)
   if style and style.bonus[id] then b += style.bonus[id] end
   local role = Combat.TypeRole(state, actor, oldTop)
   if role == 1 then b += Combat.TYPE_BONUS elseif role == -1 then b -= Combat.TYPE_PENALTY end
+  if state.skillRanks then b += Progression.MoveBonus(state.skillRanks[actor],id) end
   if prevOpening and prevOpening.actor == actor and prevOpening.action == id then b += 0.2 end
   return b
  end

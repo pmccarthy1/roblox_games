@@ -137,6 +137,7 @@ return function()
 
  local Appearance=require(game.ReplicatedStorage.FighterAppearance)
  local Save=require(game.ServerScriptService.FighterSave)
+ local Progression=require(game.ReplicatedStorage.GroundworkProgression)
  local look=Appearance.Random(Random.new(4))
  assert(Appearance.Validate(look),'Random looks are valid')
  assert(not Appearance.Validate({presentation=1,skin=99,hairStyle=1,hairColor=1,gear=1}),'Out-of-range looks are rejected')
@@ -150,6 +151,55 @@ return function()
  local merged=Save.MergeNotebook(record,'a',{'underhook'})
  assert(merged and #merged.notebook==2 and #record.notebook==3,'Notebook merges without mutating the stored record')
  assert(not Save.MergeNotebook(record,'other',{'underhook'}) and not Save.MergeNotebook(nil,'a',{}),'Saves never overwrite a different or missing fighter')
+ assert(profile.belt=='White' and profile.level==1 and profile.xp==0 and profile.skillPoints==3,
+  'Version 1 saves migrate to White belt with starter skill points')
+ local upgradedRecord=Save.MergeProgress(record,'a',profile,{'underhook'})
+ local upgradedProfile,upgradedNotebook=Save.Read(upgradedRecord)
+ assert(upgradedRecord.version==2 and upgradedProfile and #upgradedNotebook==2,
+  'Progress saves upgrade legacy records without losing notebook entries')
+ local lossProfile=Progression.New(0)
+ local lossReward=Progression.Award(lossProfile,'loss')
+ assert(lossReward.xp==25 and lossProfile.xp==25 and lossProfile.level==1,
+  'Completed losses still earn career XP')
+ local levelProfile=Progression.New(0)
+ levelProfile.xp=80
+ local levelReward=Progression.Award(levelProfile,'win')
+ assert(levelReward.levels==1 and levelProfile.level==2 and levelProfile.xp==20 and levelProfile.skillPoints==1,
+  'Leveling carries leftover XP and grants one skill point')
+ local capProfile=Progression.New(0)
+ capProfile.level,capProfile.xp=5,0
+ local capReward=Progression.Award(capProfile,'win')
+ assert(capReward.capped and capReward.xp==0 and Progression.PromotionReady(capProfile),
+  'White belt progression stops at its promotion test')
+ assert(Progression.Promote(capProfile) and capProfile.belt=='Blue' and capProfile.level==6
+  and capProfile.skillPoints==2,'Passing the White belt trial grants Blue belt and two skill points')
+ local spendProfile=Progression.New(1)
+ local spent=Progression.Spend(spendProfile,'Passing')
+ assert(spent and spendProfile.ranks.Passing==1 and spendProfile.skillPoints==0
+  and Progression.CanUseAction(spendProfile.ranks,'kneecut'),'Skill spending unlocks the selected branch')
+ assert(not Progression.Spend(spendProfile,'Unknown') and not Progression.Spend(spendProfile,'Guard'),
+  'Invalid branches and unaffordable ranks are rejected')
+ local whiteCap=Progression.New(1)
+ whiteCap.ranks.Takedowns=2
+ assert(not Progression.Spend(whiteCap,'Takedowns') and Progression.SkillCap('Blue')==3,
+  'Belt rank caps reject overtraining and rise at promotion')
+ local function hasAction(options,id)
+  for _,option in ipairs(options) do if option.id==id then return true end end
+  return false
+ end
+ local untrained=Combat.New(nil,nil,{{},{}})
+ local trained=Combat.New(nil,nil,{{Takedowns=1},{}})
+ assert(not hasAction(Combat.Options(untrained,1),'takedown')
+  and hasAction(Combat.Options(trained,1),'takedown'),'Combat only offers techniques unlocked by the fighter')
+ for _,spot in ipairs({{'Standing',0},{'Closed Guard',1},{'Closed Guard',2},{'Open Guard',1},
+  {'Open Guard',2},{'Half Guard',1},{'Half Guard',2},{'Side Control',1},{'Side Control',2},
+  {'Mount',1},{'Mount',2},{'Back Control',1},{'Back Control',2}}) do
+  local novice=Combat.New(nil,nil,{{},{}})
+  novice.position,novice.top=spot[1],spot[2]
+  assert(#Combat.Options(novice,1)>0,'Untrained fighters retain a legal option at ' .. spot[1])
+ end
+ assert(math.abs(Progression.MoveBonus({Passing=2},'kneecut')-0.03)<0.0001,
+  'Higher branch ranks improve their related techniques')
  local store=Save.MemoryStore()
  store:UpdateAsync('k',function(current) return current==nil and record or nil end)
  assert(store:UpdateAsync('k',function(current) return current==nil and {} or nil end)==nil and store:GetAsync('k')==record,'Creation does not replace an existing fighter')

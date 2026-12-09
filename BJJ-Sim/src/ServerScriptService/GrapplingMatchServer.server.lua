@@ -3,6 +3,7 @@ local ReplicatedStorage=game:GetService('ReplicatedStorage')
 local Combat=require(ReplicatedStorage:WaitForChild('GroundworkCombat'))
 local World=require(ReplicatedStorage:WaitForChild('GroundworkWorld'))
 local Appearance=require(ReplicatedStorage:WaitForChild('FighterAppearance'))
+local Progression=require(ReplicatedStorage:WaitForChild('GroundworkProgression'))
 local Save=require(script.Parent:WaitForChild('FighterSave'))
 local studio=game:GetService('RunService'):IsStudio()
 local http=game:GetService('HttpService')
@@ -19,6 +20,15 @@ local sessions={}
 local serial=0
 local random=Random.new()
 
+local function markDirty(session)
+ session.dirty=true
+ session.saveRevision+=1
+end
+local function snapshotProfile(profile)
+ local snapshot=table.clone(profile)
+ snapshot.ranks=table.clone(profile.ranks)
+ return snapshot
+end
 local function unfreeze(session)
  if session.root and session.root.Parent then session.root.Anchored=session.wasAnchored end
  session.root=nil
@@ -26,7 +36,9 @@ end
 local function send(player,session,message)
  remote:FireClient(player,{mode=session.state and 'Match' or 'Town',state=session.state,matchId=session.id,message=message,
   profile=session.profile,notebook=session.notebook,loadState=session.loadState,
-  studio=studio,saveIssue=session.saveIssue})
+  studio=studio,saveIssue=session.saveIssue,careerNotice=session.careerNotice,
+  promotionTrial=session.promotionTrial})
+ session.careerNotice=nil
 end
 local function style(player,session,character)
  if session.profile and character and character==player.Character then World.StyleTown(character,session.profile) end
@@ -64,17 +76,19 @@ end
 local function flush(session)
  if session.saving or not session.dirty then return end
  session.saving=true
- local snapshot=table.clone(session.notebook)
+ local revision=session.saveRevision
+ local profile=snapshotProfile(session.profile)
+ local notebook=table.clone(session.notebook)
  local ok,updated=pcall(store.UpdateAsync,store,session.key,function(current)
-  return Save.MergeNotebook(current,session.recordId,snapshot)
+  return Save.MergeProgress(current,session.recordId,profile,notebook)
  end)
  session.saving=false
  if ok and updated then
-  session.dirty=#snapshot~=#session.notebook
+  session.dirty=session.saveRevision~=revision
   session.saveIssue=nil
  else
-  warn('Groundwork: notebook save failed for',session.key)
-  session.saveIssue='Notebook progress has not saved. Retrying.'
+  warn('Groundwork: fighter progress save failed for',session.key)
+  session.saveIssue='Fighter progress has not saved. Retrying.'
  end
  if sessions[session.player]==session and not session.leaving then
   remote:FireClient(session.player,{saveUpdate=true,saveIssue=session.saveIssue,studio=studio})
@@ -84,7 +98,7 @@ local function record(session,state)
  for _,id in ipairs(state.lessons or {}) do
   if not table.find(session.notebook,id) then
    table.insert(session.notebook,id)
-   session.dirty=true
+   markDirty(session)
   end
  end
 end
@@ -97,18 +111,22 @@ local function begin(player,session)
  root.Anchored=true
  serial+=1
  session.id=serial
- session.state=Combat.New({session.profile.background},{session.profile.type,Combat.RIVAL_TYPE})
+ session.promotionTrial=Progression.PromotionReady(session.profile)
+ session.state=Combat.New({session.profile.background},{session.profile.type,Combat.RIVAL_TYPE},
+  {session.profile.ranks,Progression.RivalRanks})
  session.ai=Combat.ChooseAI(session.state,random)
  send(player,session)
 end
 local function setup(player)
  if sessions[player] then return end
- local session={id=0,lastRequest=-math.huge,player=player,notebook={},key='fighter:'..player.UserId,loadState='Loading'}
+ local session={id=0,lastRequest=-math.huge,player=player,notebook={},key='fighter:'..player.UserId,
+  loadState='Loading',saveRevision=0}
  sessions[player]=session
  player.CharacterAdded:Connect(function()
   unfreeze(session)
   session.state=nil
   session.ai=nil
+  session.promotionTrial=false
   style(player,session,player.Character)
   send(player,session)
  end)
@@ -175,6 +193,7 @@ remote.OnServerEvent:Connect(function(player,request)
   unfreeze(session)
   session.state=nil
   session.ai=nil
+  session.promotionTrial=false
   send(player,session)
   return
  end
@@ -198,7 +217,10 @@ remote.OnServerEvent:Connect(function(player,request)
    send(player,session,errorMessage)
    return
   end
-  local data={version=1,id=http:GenerateGUID(false),background=background.id,fighterType=fighterType.id,name=name,look=look,notebook={}}
+  local career=Progression.New(3+(background.skillPoints or 0))
+  local data={version=2,id=http:GenerateGUID(false),background=background.id,fighterType=fighterType.id,
+   name=name,look=look,notebook={},xp=career.xp,level=career.level,belt=career.belt,
+   skillPoints=career.skillPoints,ranks=career.ranks}
   local ok,result=pcall(store.UpdateAsync,store,session.key,function(current)
    if current==nil then return data end
    return nil
@@ -214,8 +236,18 @@ remote.OnServerEvent:Connect(function(player,request)
   session.profile=Save.Read(data)
   session.profile.name=filtered
   session.recordId=data.id
+  session.notebook={}
   style(player,session,player.Character)
-  send(player,session,'Fighter created. Visit the academy to meet Mateo, a guard player.')
+  send(player,session,'Fighter created. Spend your starter skill points in Skills, then train with Mateo.')
+  return
+ end
+ if request.verb=='Spend' then
+  if not session.profile then send(player,session,'Create your fighter before training a skill.'); return end
+  if session.state then send(player,session,'Return to town before training a skill.'); return end
+  local ok,message=Progression.Spend(session.profile,request.branch)
+  if not ok then send(player,session,message); return end
+  markDirty(session)
+  send(player,session,'Skill trained. The move list now reflects your unlocked techniques.')
   return
  end
  if request.verb=='Start' then begin(player,session); return end
@@ -232,6 +264,33 @@ remote.OnServerEvent:Connect(function(player,request)
  end
  local ok,message=Combat.Resolve(state,request.action,session.ai,random)
  if ok then record(session,state) end
+ if ok and state.phase=='Finished' and session.rewardedMatchId~=session.id then
+  session.rewardedMatchId=session.id
+  local result=state.result:find('You win') and 'win'
+   or (state.result:find('Draw') and 'draw' or 'loss')
+  if session.promotionTrial and result=='win' and Progression.Promote(session.profile) then
+   local reward=Progression.Award(session.profile,'win')
+   markDirty(session)
+   session.careerNotice='Promotion earned: Blue Belt! +2 skill points and +' .. reward.xp .. ' XP.'
+  elseif session.promotionTrial then
+   session.careerNotice=result=='draw' and 'The promotion test is still open. Beat Mateo to earn your Blue Belt.'
+    or 'Promotion test not passed. Keep training and try again.'
+  else
+   local reward=Progression.Award(session.profile,result)
+   if reward then
+    if reward.xp>0 or reward.levels>0 then markDirty(session) end
+    session.careerNotice='+' .. reward.xp .. ' XP'
+    if reward.levels>0 then
+     session.careerNotice ..=' / Level ' .. session.profile.level .. ' / +'
+      .. reward.levels .. ' skill point' .. (reward.levels==1 and '' or 's')
+     if reward.capped and session.profile.belt=='White' then session.careerNotice ..=' / Promotion test ready.' end
+    elseif reward.capped then
+     session.careerNotice='Belt level cap reached. ' .. (session.profile.belt=='White'
+      and 'Mateo can give you a promotion test.' or 'More competition progression is coming soon.')
+    end
+   end
+  end
+ end
  if ok and state.phase=='Live' then session.ai=Combat.ChooseAI(state,random) end
  send(player,session,not ok and message or nil)
 end)

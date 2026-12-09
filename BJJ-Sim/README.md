@@ -37,6 +37,14 @@ door and press E / controller X, or use the training button / T shortcut.
 Press N / controller Y (or the Notebook button) in town to review the
 lessons you have discovered.
 
+Open **Skills** / press K in town to spend skill points. Skill branches unlock
+techniques and ranks 2+ improve related moves. Finish matches to earn XP; wins,
+draws, and losses all grant XP. Each level grants one skill point. White belt
+covers levels 1–5, and beating Mateo in the promotion test at level 5 earns
+Blue belt and two additional skill points. Higher belts raise the branch cap,
+up to rank 5. The White-to-Blue promotion ends with a short, skippable training
+montage, Mateo's lesson, and the next regional goal (B / Escape to skip).
+
 Matches begin standing, face-to-face. Each fighter secretly commits a move
 before the exchange resolves. The core counters:
 
@@ -68,15 +76,17 @@ Studio throttles playtests when its window is not focused (measured about
 
 ## Current scope
 
-The character creator and the academy training match are
-playable. Home, the gear shop, local competition venue, and bus stop are
-explorable landmarks with informational prompts. Live servers use Roblox
-DataStores to save one fighter and the notebook per player. A fighter must load
-successfully before play or creation, and creation does not replace an existing
-save. Notebook updates are retried on a timer and flushed on exit/shutdown.
-Studio uses temporary storage and does not need access to live player data.
-Skill-point spending, belt-based technique unlocks, purchases, tournaments,
-travel, and belt promotions are not implemented.
+The character creator, academy training match, skill tree, XP/level progression,
+and White-to-Blue promotion test and skippable montage are playable. Home, the
+gear shop, local competition venue, and bus stop are explorable landmarks with
+informational prompts. Live servers use Roblox DataStores to save one fighter, career
+progress, and the notebook per player. A fighter must load successfully before
+play or creation, and creation does not replace an existing save. Version 1
+fighter saves migrate to the progression format when updated. Progress updates
+are retried on a timer and flushed on exit/shutdown. Studio uses temporary
+storage and does not need access to live player data. Purple-and-higher
+promotion requirements, competitions, travel, and purchases are not
+implemented.
 
 ## Source and Studio
 
@@ -105,4 +115,6 @@ The checks cover standing openings, guard pulls and double-sit resets,
 closed guard (stand-up, posture, hip bump), the underhook and knee cut, the
 Granby and back take counters, back control, openings, background and type bonuses,
 illegal/unaffordable moves, submission defense, and 150 seeded simulated
-matches that must reach every position.
+matches that must reach every position. Progression checks cover XP awards,
+level-ups, skill spending and technique gating, White-to-Blue promotion, and
+version 1 save migration.
